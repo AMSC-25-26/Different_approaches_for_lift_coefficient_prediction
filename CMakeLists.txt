@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.16)
+project(IceAccelerationCFD LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# ---------------------------------------------------------------
+# Library: collect all CFD / Mesh sources into a static library
+# ---------------------------------------------------------------
+add_library(cfd_core STATIC
+    src/Mesh.cpp
+    src/CFD.cpp
+    src/CFD_OpenFOAM.cpp
+    src/CFD_LifeX.cpp
+)
+
+target_include_directories(cfd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+# ---------------------------------------------------------------
+# Example executable (demonstrates the pipeline)
+# ---------------------------------------------------------------
+add_executable(example_cfd src/main.cpp)
+target_link_libraries(example_cfd PRIVATE cfd_core)
