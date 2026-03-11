@@ -34,28 +34,37 @@ The project will first concentrate to calculate the coefficient like the lift
 - [ ] Read force coefficients from OpenFOAM postProcessing/ directory – `CFD_OpenFOAM.cpp::computeLiftCoefficient()`
 - [ ] Read force coefficients from OpenFOAM postProcessing/ directory – `CFD_OpenFOAM.cpp::computeDragCoefficient()`
 
-**CFD_LifeX**
-- [ ] Use LifeX API to build FEM matrices (stiffness, mass, convection) – `CFD_LifeX.cpp::assemble()`
-- [ ] Build the Jacobian for Newton linearization via LifeX – `CFD_LifeX.cpp::assembleLinearized()`
-- [ ] Invoke LifeX linear/non-linear solver – `CFD_LifeX.cpp::solve()`
-- [ ] Export solution in VTK / HDF5 format via LifeX – `CFD_LifeX.cpp::output()`
+**CFD_LifeX – Remaining**
+- [ ] Spalart-Allmaras turbulence model (5th equation, component 4) – `CFD_LifeX.cpp::assemble()`
+- [ ] Viscous (diffusive) flux terms for Navier-Stokes – `CFD_LifeX.cpp::assemble()`
+- [ ] Build the Jacobian for Newton linearization – `CFD_LifeX.cpp::assembleLinearized()`
+- [ ] Invoke deal.II linear/non-linear solver – `CFD_LifeX.cpp::solve()`
+- [ ] Export solution in VTK / HDF5 format – `CFD_LifeX.cpp::output()`
 - [ ] Integrate pressure and viscous forces on airfoil boundary (lift) – `CFD_LifeX.cpp::computeLiftCoefficient()`
 - [ ] Integrate pressure and viscous forces on airfoil boundary (drag) – `CFD_LifeX.cpp::computeDragCoefficient()`
 
 ### IN PROGRESS
 
 ### DONE
-[x] CFD general class (C++ base class + OpenFOAM & LifeX subclasses + Mesh class)
+- [x] CFD general class (C++ base class + OpenFOAM & LifeX subclasses + Mesh class)
+- [x] **Passo 1** – FEM infrastructure with deal.II (`Triangulation<2>`, `FESystem<2>(FE_Q(1), 5)`, `DoFHandler<2>`), mesh reading via `GridIn`, DoF distribution
+- [x] **Passo 2** – Linear algebra allocation (monolithic): `DynamicSparsityPattern` → `SparsityPattern` → `SparseMatrix<double>`, 3 vectors (`m_solution`, `m_newton_update`, `m_system_rhs`)
+- [x] **Passo 3** – FE assembly loop skeleton: `QGauss<2>`, `FEValues<2>`, cell loop with `reinit` / `get_dof_indices` / local-to-global scatter
+- [x] **Passo 4** – Euler inviscid flux residual: conservative → primitive, pressure EOS, convective fluxes F_x/F_y, weak form ∫ ∇φ_i · F dΩ (components 0–3)
+- [x] **Passo 5** – Boundary conditions in weak form: `FEFaceValues<2>`, wall-slip (pressure flux p·n on momentum eqs, boundary_id=0), far-field placeholder (boundary_id=1)
+- [x] **Passo 6** – Freestream state computation: ISA 5000m (p=54kPa, ρ=0.74 kg/m³, M=0.35), angle of attack from `setParameter("alpha")`, velocity components, total specific energy
+- [x] **Passo 7** – Lax-Friedrichs numerical flux on far-field: internal/external states, normal fluxes F(U)·n, dissipation λ=|V_n|+a, H = ½(F_int+F_ext) - ½λ(U_ext-U_int)
+- [x] **CMakeLists.txt**: `find_package(deal.II)` + `deal_ii_setup_target(cfd_core)`
 
 ## 5. Code Structure
 Ice_acceleration_model_on_airplane_wing/
-├── CMakeLists.txt              # Build system (C++17, static lib cfd_core + example_cfd)
+├── CMakeLists.txt              # Build system (C++17, deal.II, static lib cfd_core + example_cfd)
 ├── plan.md                     # This file – single source of truth
 └── src/
     ├── Mesh.hpp / Mesh.cpp     # Mesh class: nodes, elements, boundary patches, file loading
     ├── CFD.hpp  / CFD.cpp      # Abstract base class – defines the pipeline interface
     ├── CFD_OpenFOAM.hpp / .cpp # OpenFOAM back-end (inherits CFD)
-    ├── CFD_LifeX.hpp    / .cpp # LifeX back-end    (inherits CFD)
+    ├── CFD_LifeX.hpp    / .cpp # LifeX back-end    (inherits CFD) – deal.II FEM
     └── main.cpp                # Example: runs both solvers on a sample mesh
 
 ### Class Hierarchy
@@ -70,7 +79,11 @@ Ice_acceleration_model_on_airplane_wing/
   - `computeLiftCoefficient()` / `computeDragCoefficient()` – post-processing hooks
   - `setMesh()` / `setParameter()` – configuration
 - **CFD_OpenFOAM** : CFD – OpenFOAM-specific implementation (SIMPLE/PISO schemes)
-- **CFD_LifeX** : CFD – LifeX FEM-specific implementation (Newton linearization)
+- **CFD_LifeX** : CFD – deal.II FEM implementation for 2D compressible RANS with Spalart-Allmaras
+  - 5-component state vector: [ρ, ρu, ρv, ρE, ν̃]ᵀ (`FESystem<2>(FE_Q(1), 5)`)
+  - Monolithic sparse linear system (`SparsityPattern` + `SparseMatrix<double>`)
+  - `assemble()`: mesh read → DoF distribution → sparsity → Euler volume integrals + boundary face integrals (wall-slip + Lax-Friedrichs far-field)
+  - Freestream state: ISA 5000m, M=0.35, configurable angle of attack
 
 ## 6. Pivot
 - Basic classes to initialize examples

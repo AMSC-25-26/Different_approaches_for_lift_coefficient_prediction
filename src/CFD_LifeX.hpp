@@ -3,6 +3,18 @@
 
 #include "CFD.hpp"
 
+// deal.II headers for FEM infrastructure
+#include <deal.II/grid/triangulation.h>
+#include <deal.II/dofs/dof_handler.h>
+#include <deal.II/fe/fe_system.h>
+#include <deal.II/fe/fe_q.h>
+
+// deal.II headers for linear algebra
+#include <deal.II/lac/sparse_matrix.h>
+#include <deal.II/lac/dynamic_sparsity_pattern.h>
+#include <deal.II/lac/vector.h>
+#include <deal.II/dofs/dof_tools.h>
+
 /**
  * @brief CFD solver back-end wrapping life^x (LifeX).
  *
@@ -33,6 +45,29 @@ public:
 private:
     bool m_assembled = false;
     bool m_solved = false;
+
+    // deal.II FEM infrastructure
+    dealii::Triangulation<2>  m_triangulation;
+    dealii::FESystem<2>       m_fe;
+    dealii::DoFHandler<2>     m_dof_handler;
+
+    // deal.II linear algebra (monolithic system)
+    dealii::SparsityPattern       m_sparsity_pattern;
+    dealii::SparseMatrix<double>  m_system_matrix;
+    dealii::Vector<double>        m_solution;
+    dealii::Vector<double>        m_newton_update;
+    dealii::Vector<double>        m_system_rhs;
+
+    // Freestream (far-field) state – ISA 5000 m
+    double m_rho_inf   = 0.0;
+    double m_u_inf     = 0.0;
+    double m_v_inf     = 0.0;
+    double m_p_inf     = 0.0;
+    double m_E_inf     = 0.0;
+    double m_alpha_deg = 0.0;
+
+    /** @brief Compute freestream conservative state from flight conditions. */
+    void computeFreestreamState();
 };
 
 #endif // CFD_LIFEX_HPP

@@ -5,6 +5,12 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # ---------------------------------------------------------------
+# deal.II integration
+# ---------------------------------------------------------------
+find_package(deal.II REQUIRED HINTS ${DEAL_II_DIR} $ENV{DEAL_II_DIR})
+deal_ii_initialize_cached_variables()
+
+# ---------------------------------------------------------------
 # Library: collect all CFD / Mesh sources into a static library
 # ---------------------------------------------------------------
 add_library(cfd_core STATIC
@@ -15,6 +21,7 @@ add_library(cfd_core STATIC
 )
 
 target_include_directories(cfd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+deal_ii_setup_target(cfd_core)
 
 # ---------------------------------------------------------------
 # Example executable (demonstrates the pipeline)
