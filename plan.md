@@ -35,18 +35,19 @@ The project will first concentrate to calculate the coefficient like the lift
 - [ ] Read force coefficients from OpenFOAM postProcessing/ directory – `CFD_OpenFOAM.cpp::computeDragCoefficient()`
 
 **CFD_LifeX – Remaining**
-- [x] Spalart-Allmaras turbulence model (5th equation, component 4) – `CFD_LifeX.cpp::assemble()`
-- [x] Viscous (diffusive) flux terms for Navier-Stokes – `CFD_LifeX.cpp::assemble()`
+
 - [ ] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
-- [ ] Build the Jacobian for Newton linearization – `CFD_LifeX.cpp::assembleLinearized()`
+- [x] Build the Jacobian for Newton linearization – `CFD_LifeX.cpp::assembleLinearized()`
 - [ ] Invoke deal.II linear/non-linear solver – `CFD_LifeX.cpp::solve()`
 - [ ] Export solution in VTK / HDF5 format – `CFD_LifeX.cpp::output()`
 - [ ] Integrate pressure and viscous forces on airfoil boundary (lift) – `CFD_LifeX.cpp::computeLiftCoefficient()`
 - [ ] Integrate pressure and viscous forces on airfoil boundary (drag) – `CFD_LifeX.cpp::computeDragCoefficient()`
 
 ### IN PROGRESS
-
+- **Jacobiano di Newton (first-order)**: lo Jacobiano attuale usa **coefficienti freezati** per i termini viscosi (μ_eff laplaciano) e SA (S̃ e f_w congelati). Lo Jacobiano Euler è invece analitico esatto. Se Newton non converge, il primo posto dove guardare è `assembleLinearized()` in `CFD_LifeX.cpp` e rendere esatti i contributi viscosi/SA.
 ### DONE
+- [x] Spalart-Allmaras turbulence model (5th equation, component 4) – `CFD_LifeX.cpp::assemble()`
+- [x] Viscous (diffusive) flux terms for Navier-Stokes – `CFD_LifeX.cpp::assemble()`
 - [x] CFD general class (C++ base class + OpenFOAM & LifeX subclasses + Mesh class)
 - [x] **Passo 1** – FEM infrastructure with deal.II (`Triangulation<2>`, `FESystem<2>(FE_Q(1), 5)`, `DoFHandler<2>`), mesh reading via `GridIn`, DoF distribution
 - [x] **Passo 2** – Linear algebra allocation (monolithic): `DynamicSparsityPattern` → `SparsityPattern` → `SparseMatrix<double>`, 3 vectors (`m_solution`, `m_newton_update`, `m_system_rhs`)

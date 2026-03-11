@@ -7,6 +7,7 @@
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/fe/fe_values.h>
 #include <deal.II/grid/grid_in.h>
+#include <deal.II/lac/full_matrix.h>
 
 // Physical constants & Spalart-Allmaras closure coefficients
 namespace {
@@ -562,9 +563,380 @@ void CFD_LifeX::assembleLinearized() {
 
   std::cout << "[LifeX] Assembling linearized system (Newton)..." << std::endl;
 
-  // TODO: Build the Jacobian for Newton linearization via LifeX.
+  // ==================================================================
+  // Newton Jacobian:  J = ∂R/∂U  →  m_system_matrix
+  //
+  // NOTE: This is a FIRST-ORDER Jacobian.
+  //   - Euler flux:   exact analytical (A = ∂F_x/∂U, B = ∂F_y/∂U)
+  //   - Viscous flux: simplified (frozen μ_eff, laplacian-like)
+  //   - SA source:    linearized with frozen S̃ and f_w
+  //   If Newton convergence is poor, look here first and consider
+  //   making the viscous / SA Jacobian contributions exact.
+  // ==================================================================
 
-  std::cout << "[LifeX] Linearized assembly complete." << std::endl;
+  m_system_matrix = 0.0;
+
+  dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
+  dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
+
+  dealii::FEValues<2> fe_values(m_fe, quadrature_formula,
+                                dealii::update_values |
+                                    dealii::update_gradients |
+                                    dealii::update_JxW_values);
+
+  dealii::FEFaceValues<2> fe_face_values(
+      m_fe, face_quadrature_formula,
+      dealii::update_values | dealii::update_gradients |
+          dealii::update_normal_vectors | dealii::update_JxW_values);
+
+  const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+  const unsigned int n_q_points = quadrature_formula.size();
+
+  dealii::FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
+  std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
+
+  // Solution at quadrature points
+  std::vector<dealii::Vector<double>> sol_values(n_q_points,
+                                                 dealii::Vector<double>(5));
+  std::vector<std::vector<dealii::Tensor<1, 2>>> sol_gradients(
+      n_q_points, std::vector<dealii::Tensor<1, 2>>(5));
+
+  // Face quadrature
+  const unsigned int n_face_q = face_quadrature_formula.size();
+  std::vector<dealii::Vector<double>> face_sol_values(
+      n_face_q, dealii::Vector<double>(5));
+  std::vector<std::vector<dealii::Tensor<1, 2>>> face_sol_gradients(
+      n_face_q, std::vector<dealii::Tensor<1, 2>>(5));
+
+  for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+    fe_values.reinit(cell);
+    cell_matrix = 0;
+
+    fe_values.get_function_values(m_solution, sol_values);
+    fe_values.get_function_gradients(m_solution, sol_gradients);
+
+    for (unsigned int q = 0; q < n_q_points; ++q) {
+      // --- Primitive variables from current state ---
+      const double rho = sol_values[q](0);
+      const double rho_u = sol_values[q](1);
+      const double rho_v = sol_values[q](2);
+      const double rho_E = sol_values[q](3);
+
+      const double rho_s = std::max(rho, 1.0e-12);
+      const double u = rho_u / rho_s;
+      const double v = rho_v / rho_s;
+      const double V2 = u * u + v * v;
+      const double p = (gamma_gas - 1.0) * (rho_E - 0.5 * rho * V2);
+      const double H = (rho_E + p) / rho_s; // total enthalpy per unit mass
+
+      const double JxW = fe_values.JxW(q);
+
+      // ==========================================================
+      // (A) Euler flux Jacobian matrices  A = ∂F_x/∂U,  B = ∂F_y/∂U
+      //     Standard 4×4 matrices for 2D compressible Euler
+      // ==========================================================
+      const double gm1 = gamma_gas - 1.0;
+
+      // A[ci][cj] = ∂F_x[ci] / ∂U[cj]
+      double A[4][4] = {};
+      A[0][0] = 0.0;
+      A[0][1] = 1.0;
+      A[0][2] = 0.0;
+      A[0][3] = 0.0;
+      A[1][0] = 0.5 * gm1 * V2 - u * u;
+      A[1][1] = (3.0 - gamma_gas) * u;
+      A[1][2] = -gm1 * v;
+      A[1][3] = gm1;
+      A[2][0] = -u * v;
+      A[2][1] = v;
+      A[2][2] = u;
+      A[2][3] = 0.0;
+      A[3][0] = u * (0.5 * gm1 * V2 - H);
+      A[3][1] = H - gm1 * u * u;
+      A[3][2] = -gm1 * u * v;
+      A[3][3] = gamma_gas * u;
+
+      // B[ci][cj] = ∂F_y[ci] / ∂U[cj]
+      double B[4][4] = {};
+      B[0][0] = 0.0;
+      B[0][1] = 0.0;
+      B[0][2] = 1.0;
+      B[0][3] = 0.0;
+      B[1][0] = -u * v;
+      B[1][1] = v;
+      B[1][2] = u;
+      B[1][3] = 0.0;
+      B[2][0] = 0.5 * gm1 * V2 - v * v;
+      B[2][1] = -gm1 * u;
+      B[2][2] = (3.0 - gamma_gas) * v;
+      B[2][3] = gm1;
+      B[3][0] = v * (0.5 * gm1 * V2 - H);
+      B[3][1] = -gm1 * u * v;
+      B[3][2] = H - gm1 * v * v;
+      B[3][3] = gamma_gas * v;
+
+      // --- SA eddy viscosity (frozen for viscous Jacobian) ---
+      const double nu_tilde = sol_values[q](4) / rho_s;
+      const double nu_lam = m_mu_inf / rho_s;
+      const double chi = nu_tilde / std::max(nu_lam, 1.0e-20);
+      const double chi3 = chi * chi * chi;
+      const double f_v1 = chi3 / (chi3 + c_v1 * c_v1 * c_v1);
+      const double mu_t = rho * nu_tilde * f_v1;
+      const double mu_eff = m_mu_inf + mu_t;
+
+      // --- SA quantities for linearized source (frozen) ---
+      const dealii::Tensor<1, 2> &grad_rho = sol_gradients[q][0];
+      const dealii::Tensor<1, 2> &grad_rho_u = sol_gradients[q][1];
+      const dealii::Tensor<1, 2> &grad_rho_v = sol_gradients[q][2];
+
+      const double du_dx = (grad_rho_u[0] - u * grad_rho[0]) / rho_s;
+      const double du_dy = (grad_rho_u[1] - u * grad_rho[1]) / rho_s;
+      const double dv_dx = (grad_rho_v[0] - v * grad_rho[0]) / rho_s;
+      const double dv_dy = (grad_rho_v[1] - v * grad_rho[1]) / rho_s;
+
+      const double omega_mag = std::abs(dv_dx - du_dy);
+
+      // TODO: PLACEHOLDER – wall distance (same as in assemble())
+      constexpr double d_wall = 1.0;
+
+      const double f_v2 = 1.0 - chi / (1.0 + chi * f_v1);
+      const double S_tilde =
+          omega_mag + nu_tilde * f_v2 / (kappa_sa * kappa_sa * d_wall * d_wall);
+      const double S_tilde_safe = std::max(S_tilde, 1.0e-20);
+
+      // Linearized SA source:  ∂(P-D)/∂(ρν̃) ≈ (c_b1·S̃ − 2·c_w1·f_w·ν̃/d²) / ρ
+      const double r_arg =
+          nu_tilde / (S_tilde_safe * kappa_sa * kappa_sa * d_wall * d_wall);
+      const double r_sa = std::min(r_arg, 10.0);
+      const double g_sa = r_sa + c_w2 * (std::pow(r_sa, 6.0) - r_sa);
+      const double g6 = std::pow(g_sa, 6.0);
+      const double c_w3_6 = std::pow(c_w3, 6.0);
+      const double f_w =
+          g_sa * std::pow((1.0 + c_w3_6) / (g6 + c_w3_6), 1.0 / 6.0);
+
+      const double dSource_dRhoNuTilde =
+          c_b1 * S_tilde_safe / rho_s -
+          2.0 * c_w1 * f_w * nu_tilde / (rho_s * d_wall * d_wall);
+
+      // SA diffusion coefficient (frozen)
+      const double diff_coeff = (nu_lam + nu_tilde) / sigma_sa;
+
+      // ==========================================================
+      // Assemble into cell_matrix:  J(i,j) = ∂R_i / ∂U_j
+      // ==========================================================
+      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+        const unsigned int ci = m_fe.system_to_component_index(i).first;
+
+        for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+          const unsigned int cj = m_fe.system_to_component_index(j).first;
+
+          double val = 0.0;
+
+          // --- (A) Euler flux Jacobian ---
+          if (ci < 4 && cj < 4) {
+            val += (fe_values.shape_grad(i, q)[0] * A[ci][cj] +
+                    fe_values.shape_grad(i, q)[1] * B[ci][cj]) *
+                   fe_values.shape_value(j, q);
+          }
+
+          // --- (B) Viscous Jacobian (frozen μ_eff, laplacian-like) ---
+          //     −∫ μ_eff ∇φ_i · ∇φ_j  δ(ci,cj)   for ci ∈ {1,2,3}
+          if (ci >= 1 && ci <= 3 && ci == cj) {
+            val -= mu_eff *
+                   (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
+          }
+
+          // --- (C) SA Jacobian (component 4) ---
+          if (ci == 4 && cj == 4) {
+            // Diffusion: −∫ (1/σ)(ν+ν̃)/ρ · ∇φ_i · ∇φ_j  dΩ
+            val -= (diff_coeff / rho_s) *
+                   (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
+
+            // Linearized source: ∫ φ_i · ∂S/∂(ρν̃) · φ_j  dΩ
+            val += fe_values.shape_value(i, q) * dSource_dRhoNuTilde *
+                   fe_values.shape_value(j, q);
+          }
+
+          cell_matrix(i, j) += val * JxW;
+        }
+      }
+    }
+
+    // ==============================================================
+    // Boundary face Jacobian
+    // ==============================================================
+    for (unsigned int f = 0; f < dealii::GeometryInfo<2>::faces_per_cell; ++f) {
+      if (cell->face(f)->at_boundary()) {
+        fe_face_values.reinit(cell, f);
+
+        const dealii::types::boundary_id bid = cell->face(f)->boundary_id();
+
+        fe_face_values.get_function_values(m_solution, face_sol_values);
+        fe_face_values.get_function_gradients(m_solution, face_sol_gradients);
+
+        if (bid == 0) {
+          // --------------------------------------------------------
+          // Wall: Jacobian of pressure flux + viscous stress + SA penalty
+          // --------------------------------------------------------
+          for (unsigned int q = 0; q < n_face_q; ++q) {
+            const double rho_w = face_sol_values[q](0);
+            const double rho_uw = face_sol_values[q](1);
+            const double rho_vw = face_sol_values[q](2);
+            const double rho_Ew = face_sol_values[q](3);
+
+            const double rho_sw = std::max(rho_w, 1.0e-12);
+            const double uw = rho_uw / rho_sw;
+            const double vw = rho_vw / rho_sw;
+            const double V2w = uw * uw + vw * vw;
+
+            const dealii::Tensor<1, 2> n = fe_face_values.normal_vector(q);
+            const double fJxW = fe_face_values.JxW(q);
+
+            const double gm1 = gamma_gas - 1.0;
+
+            // ∂p/∂U  (p = (γ-1)(ρE - ½ρV²))
+            const double dp_dU[4] = {
+                0.5 * gm1 * V2w, // ∂p/∂ρ   (at fixed conservative)
+                -gm1 * uw,       // ∂p/∂(ρu)
+                -gm1 * vw,       // ∂p/∂(ρv)
+                gm1              // ∂p/∂(ρE)
+            };
+
+            for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+              const unsigned int ci = m_fe.system_to_component_index(i).first;
+
+              for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+                const unsigned int cj = m_fe.system_to_component_index(j).first;
+
+                double val = 0.0;
+
+                // Pressure flux on momentum: −φ_i · ∂p/∂U[cj] · n[dir] · φ_j
+                if ((ci == 1 || ci == 2) && cj < 4) {
+                  const unsigned int dir = ci - 1;
+                  val -= fe_face_values.shape_value(i, q) * dp_dU[cj] * n[dir] *
+                         fe_face_values.shape_value(j, q);
+                }
+
+                // Viscous stress Jacobian on wall (simplified: frozen μ)
+                // −φ_i · ∂(τ·n)/∂(∇U_j) · ∇φ_j  — approximated as
+                //  +μ_inf · (∇φ_i · ∇φ_j projected onto normal) for ci==cj ∈
+                //  {1,2}
+                if (ci >= 1 && ci <= 2 && ci == cj) {
+                  val += m_mu_inf *
+                         (fe_face_values.shape_grad(i, q) *
+                          fe_face_values.shape_grad(j, q)) *
+                         fJxW;
+                  // note: this contribution has its own fJxW → skip below
+                  cell_matrix(i, j) += val;
+                  continue;
+                }
+
+                // SA penalty: −penalty · φ_i · φ_j  (ci == cj == 4)
+                if (ci == 4 && cj == 4) {
+                  constexpr double penalty = 1.0e6;
+                  val -= penalty * fe_face_values.shape_value(i, q) *
+                         fe_face_values.shape_value(j, q);
+                }
+
+                cell_matrix(i, j) += val * fJxW;
+              }
+            }
+          }
+        } else if (bid == 1) {
+          // --------------------------------------------------------
+          // Far-field: Jacobian of Lax-Friedrichs flux
+          //   ∂H/∂U_int = ½ ∂(F_int·n)/∂U + ½ λ I
+          // --------------------------------------------------------
+          for (unsigned int q = 0; q < n_face_q; ++q) {
+            const double nx = fe_face_values.normal_vector(q)[0];
+            const double ny = fe_face_values.normal_vector(q)[1];
+
+            const double rho_i = face_sol_values[q](0);
+            const double rho_ui = face_sol_values[q](1);
+            const double rho_vi = face_sol_values[q](2);
+            const double rho_Ei = face_sol_values[q](3);
+
+            const double rho_si = std::max(rho_i, 1.0e-12);
+            const double ui = rho_ui / rho_si;
+            const double vi = rho_vi / rho_si;
+            const double V2i = ui * ui + vi * vi;
+            const double pi = (gamma_gas - 1.0) * (rho_Ei - 0.5 * rho_i * V2i);
+            const double Hi = (rho_Ei + pi) / rho_si;
+            const double Vni = ui * nx + vi * ny;
+
+            const double ai =
+                std::sqrt(gamma_gas * std::max(pi, 1.0e-12) / rho_si);
+            const double lambda = std::abs(Vni) + ai;
+
+            const double fJxW = fe_face_values.JxW(q);
+
+            const double gm1 = gamma_gas - 1.0;
+
+            // A_n = A·nx + B·ny  (normal flux Jacobian, 4×4)
+            // Computed directly for efficiency
+            double An[4][4] = {};
+            // Row 0
+            An[0][1] = nx;
+            An[0][2] = ny;
+            // Row 1
+            An[1][0] = (0.5 * gm1 * V2i - ui * ui) * nx - ui * vi * ny;
+            An[1][1] = (3.0 - gamma_gas) * ui * nx + vi * ny;
+            An[1][2] = ui * ny - gm1 * vi * nx;
+            An[1][3] = gm1 * nx;
+            // Row 2
+            An[2][0] = -ui * vi * nx + (0.5 * gm1 * V2i - vi * vi) * ny;
+            An[2][1] = vi * nx - gm1 * ui * ny;
+            An[2][2] = ui * nx + (3.0 - gamma_gas) * vi * ny;
+            An[2][3] = gm1 * ny;
+            // Row 3
+            An[3][0] = (0.5 * gm1 * V2i - Hi) * Vni;
+            An[3][1] = Hi * nx - gm1 * ui * Vni;
+            An[3][2] = Hi * ny - gm1 * vi * Vni;
+            An[3][3] = gamma_gas * Vni;
+
+            for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+              const unsigned int ci = m_fe.system_to_component_index(i).first;
+
+              for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+                const unsigned int cj = m_fe.system_to_component_index(j).first;
+
+                double val = 0.0;
+
+                if (ci < 4 && cj < 4) {
+                  // −φ_i · [½ An(ci,cj) + ½λ δ(ci,cj)] · φ_j
+                  double dH = 0.5 * An[ci][cj];
+                  if (ci == cj)
+                    dH += 0.5 * lambda;
+                  val -= dH * fe_face_values.shape_value(i, q) *
+                         fe_face_values.shape_value(j, q);
+                }
+
+                // Component 4 (SA): ∂H_nt/∂(ρν̃)_int ≈ ½ Vn_int/ρ + ½λ
+                if (ci == 4 && cj == 4) {
+                  const double dH_nt = 0.5 * Vni / rho_si + 0.5 * lambda;
+                  val -= dH_nt * fe_face_values.shape_value(i, q) *
+                         fe_face_values.shape_value(j, q);
+                }
+
+                cell_matrix(i, j) += val * fJxW;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Scatter local → global
+    cell->get_dof_indices(local_dof_indices);
+    for (unsigned int i = 0; i < dofs_per_cell; ++i)
+      for (unsigned int j = 0; j < dofs_per_cell; ++j)
+        m_system_matrix.add(local_dof_indices[i], local_dof_indices[j],
+                            cell_matrix(i, j));
+  }
+
+  std::cout << "[LifeX] Linearized assembly complete ("
+            << m_system_matrix.n_nonzero_elements() << " non-zero entries)."
+            << std::endl;
 }
 
 void CFD_LifeX::solve() {
