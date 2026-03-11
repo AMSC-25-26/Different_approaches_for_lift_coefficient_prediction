@@ -37,7 +37,6 @@ The project will first concentrate to calculate the coefficient like the lift
 **CFD_LifeX – Remaining**
 
 - [ ] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
-- [x] Build the Jacobian for Newton linearization – `CFD_LifeX.cpp::assembleLinearized()`
 - [ ] Invoke deal.II linear/non-linear solver – `CFD_LifeX.cpp::solve()`
 - [ ] Export solution in VTK / HDF5 format – `CFD_LifeX.cpp::output()`
 - [ ] Integrate pressure and viscous forces on airfoil boundary (lift) – `CFD_LifeX.cpp::computeLiftCoefficient()`
@@ -45,7 +44,9 @@ The project will first concentrate to calculate the coefficient like the lift
 
 ### IN PROGRESS
 - **Jacobiano di Newton (first-order)**: lo Jacobiano attuale usa **coefficienti freezati** per i termini viscosi (μ_eff laplaciano) e SA (S̃ e f_w congelati). Lo Jacobiano Euler è invece analitico esatto. Se Newton non converge, il primo posto dove guardare è `assembleLinearized()` in `CFD_LifeX.cpp` e rendere esatti i contributi viscosi/SA.
+
 ### DONE
+- [x] Build the Jacobian for Newton linearization – `CFD_LifeX.cpp::assembleLinearized()`
 - [x] Spalart-Allmaras turbulence model (5th equation, component 4) – `CFD_LifeX.cpp::assemble()`
 - [x] Viscous (diffusive) flux terms for Navier-Stokes – `CFD_LifeX.cpp::assemble()`
 - [x] CFD general class (C++ base class + OpenFOAM & LifeX subclasses + Mesh class)
