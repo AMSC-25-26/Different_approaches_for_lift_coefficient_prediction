@@ -35,8 +35,9 @@ The project will first concentrate to calculate the coefficient like the lift
 - [ ] Read force coefficients from OpenFOAM postProcessing/ directory – `CFD_OpenFOAM.cpp::computeDragCoefficient()`
 
 **CFD_LifeX – Remaining**
-- [ ] Spalart-Allmaras turbulence model (5th equation, component 4) – `CFD_LifeX.cpp::assemble()`
-- [ ] Viscous (diffusive) flux terms for Navier-Stokes – `CFD_LifeX.cpp::assemble()`
+- [x] Spalart-Allmaras turbulence model (5th equation, component 4) – `CFD_LifeX.cpp::assemble()`
+- [x] Viscous (diffusive) flux terms for Navier-Stokes – `CFD_LifeX.cpp::assemble()`
+- [ ] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
 - [ ] Build the Jacobian for Newton linearization – `CFD_LifeX.cpp::assembleLinearized()`
 - [ ] Invoke deal.II linear/non-linear solver – `CFD_LifeX.cpp::solve()`
 - [ ] Export solution in VTK / HDF5 format – `CFD_LifeX.cpp::output()`
