@@ -8,6 +8,9 @@
 #include <deal.II/fe/fe_q.h>
 #include <deal.II/fe/fe_system.h>
 #include <deal.II/grid/triangulation.h>
+#include <deal.II/grid/grid_tools.h>
+#include <deal.II/numerics/vector_tools.h>
+#include <deal.II/base/point.h>
 
 // deal.II headers for linear algebra
 #include <deal.II/dofs/dof_tools.h>
@@ -74,6 +77,13 @@ private:
   double m_V_inf = 0.0;    ///< freestream velocity magnitude [m/s]
   double m_c_ref = 1.0;    ///< reference chord length [m]
 
+  // Numerical Stabilization parameters
+  double m_c_art_visc = 0.1; ///< Shock-capturing artificial viscosity scaling
+  double m_c_supg_sa  = 0.5; ///< SUPG scaling for Spalart-Allmaras
+  
+  // Numerical Jacobian parameter
+  double m_fd_eps = 1.0e-7;  ///< Finite difference step size
+
   // Physical constants for viscous / SA model
   static constexpr double m_mu_inf =
       1.628e-5;                        // dynamic viscosity [Pa·s] at ISA 5000 m
@@ -83,6 +93,11 @@ private:
 
   /** @brief Compute freestream conservative state from flight conditions. */
   void computeFreestreamState();
+
+  // Wall distance configuration
+  std::vector<dealii::Point<2>> m_wall_points;
+  void initializeWallPoints();
+  double computeDistanceToWall(const dealii::Point<2> &p) const;
 
   /** @brief Initialize solution vector to uniform freestream state. */
   void initializeSolutionToFreestream();
