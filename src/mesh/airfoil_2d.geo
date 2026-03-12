@@ -364,8 +364,15 @@ Field[2].DistMax = 8.0;    // grading transition distance
 
 Background Field = 2;
 
-// High-quality triangle algorithm
-Mesh.Algorithm = 6;  // Frontal-Delaunay
+// High-quality quad element algorithm
+Mesh.Algorithm = 8;  // Frontal-Delaunay for Quads
+Recombine Surface {1};
+
+// Force all-quad mesh by subdivision
+Mesh.SubdivisionAlgorithm = 1;
+
+// Force MSH 2.2 format for deal.II compatibility
+Mesh.MshFileVersion = 2.2;
 
 // Let the background field control sizing, not the point lc values
 Mesh.MeshSizeExtendFromBoundary = 0;
