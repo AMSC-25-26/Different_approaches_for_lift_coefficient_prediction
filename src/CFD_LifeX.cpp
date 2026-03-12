@@ -652,8 +652,10 @@ void CFD_LifeX::computeFreestreamState() {
 
 void CFD_LifeX::initializeWallPoints() {
   m_wall_points.clear();
-  std::set<dealii::Point<2>, dealii::PointComparator<2>> unique_points(
-      dealii::PointComparator<2>(1e-10));
+  auto point_cmp = [](const dealii::Point<2> &a, const dealii::Point<2> &b) {
+    return a[0] < b[0] || (a[0] == b[0] && a[1] < b[1]);
+  };
+  std::set<dealii::Point<2>, decltype(point_cmp)> unique_points(point_cmp);
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     for (unsigned int f = 0; f < dealii::GeometryInfo<2>::faces_per_cell; ++f) {
@@ -733,6 +735,7 @@ void CFD_LifeX::assembleLinearized() {
     fe_values.get_function_gradients(m_solution, sol_gradients);
 
     for (unsigned int q = 0; q < n_q_points; ++q) {
+      const double JxW = fe_values.JxW(q);
       const double rho = sol_values[q](0);
       const double rho_u = sol_values[q](1);
       const double rho_v = sol_values[q](2);
@@ -840,8 +843,11 @@ void CFD_LifeX::assembleLinearized() {
         S[4] = source_sa;
         
         // Return scaling factors used for SUPG externally
-        return std::make_pair(tau_SA = 1.0 / (2.0 * std::max(Vmag, 1.0e-12) / h_cell + 4.0 * diffcoeff / (h_cell * h_cell)), 
-                              R_SA = u_vel * grad_U[4][0] + v_vel * grad_U[4][1] - source_sa);
+        const double tau_sa = 1.0 / (2.0 * std::max(Vmag, 1.0e-12) / h_cell +
+                       4.0 * diffcoeff / (h_cell * h_cell));
+        const double r_sa_residual =
+          u_vel * grad_U[4][0] + v_vel * grad_U[4][1] - source_sa;
+        return std::make_pair(tau_sa, r_sa_residual);
       };
 
       // Storage for base and perturbed states
