@@ -31,3 +31,13 @@ deal_ii_setup_target(cfd_core)
 # ---------------------------------------------------------------
 add_executable(example_cfd src/main.cpp)
 target_link_libraries(example_cfd PRIVATE cfd_core)
+
+# ---------------------------------------------------------------
+# Custom target to run the executable with MPI
+# ---------------------------------------------------------------
+add_custom_target(run
+    COMMAND mpirun --allow-run-as-root -np 4 ./example_cfd
+    DEPENDS example_cfd
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMENT "Running example_cfd in parallel with 4 MPI processes..."
+)
