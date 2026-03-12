@@ -37,15 +37,19 @@ The project will first concentrate to calculate the coefficient like the lift
 **CFD_LifeX – Remaining**
 
 - [ ] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
-- [ ] Invoke deal.II linear/non-linear solver – `CFD_LifeX.cpp::solve()`
-- [ ] Export solution in VTK / HDF5 format – `CFD_LifeX.cpp::output()`
-- [ ] Integrate pressure and viscous forces on airfoil boundary (lift) – `CFD_LifeX.cpp::computeLiftCoefficient()`
-- [ ] Integrate pressure and viscous forces on airfoil boundary (drag) – `CFD_LifeX.cpp::computeDragCoefficient()`
 
 ### IN PROGRESS
 - **Jacobiano di Newton (first-order)**: lo Jacobiano attuale usa **coefficienti freezati** per i termini viscosi (μ_eff laplaciano) e SA (S̃ e f_w congelati). Lo Jacobiano Euler è invece analitico esatto. Se Newton non converge, il primo posto dove guardare è `assembleLinearized()` in `CFD_LifeX.cpp` e rendere esatti i contributi viscosi/SA.
 
 ### DONE
+- [x] Newton solver with UMFPACK direct solver, under-relaxation and line search – `CFD_LifeX.cpp::solve()`
+- [x] VTK/VTU output via deal.II DataOut (conservative + derived fields: p, Mach, |V|) – `CFD_LifeX.cpp::output()`
+- [x] Lift coefficient: pressure + viscous force integration on airfoil boundary, rotation to wind axes – `CFD_LifeX.cpp::computeLiftCoefficient()`
+- [x] Drag coefficient: same integration, wind-axis projection – `CFD_LifeX.cpp::computeDragCoefficient()`
+- [x] Freestream initialization of solution vector – `CFD_LifeX.cpp::initializeSolutionToFreestream()`
+- [x] Refactored residual assembly into reusable `assembleResidual()` for Newton loop
+- [x] 2D airfoil mesh (Gmsh .geo/.msh) with Physical groups: airfoil (id 0), far-field (id 1)
+- [x] Updated `main.cpp` to load real mesh and run LifeX pipeline with α=2°
 - [x] Build the Jacobian for Newton linearization – `CFD_LifeX.cpp::assembleLinearized()`
 - [x] Spalart-Allmaras turbulence model (5th equation, component 4) – `CFD_LifeX.cpp::assemble()`
 - [x] Viscous (diffusive) flux terms for Navier-Stokes – `CFD_LifeX.cpp::assemble()`
@@ -83,9 +87,14 @@ Ice_acceleration_model_on_airplane_wing/
   - `setMesh()` / `setParameter()` – configuration
 - **CFD_OpenFOAM** : CFD – OpenFOAM-specific implementation (SIMPLE/PISO schemes)
 - **CFD_LifeX** : CFD – deal.II FEM implementation for 2D compressible RANS with Spalart-Allmaras
-  - 5-component state vector: [ρ, ρu, ρv, ρE, ν̃]ᵀ (`FESystem<2>(FE_Q(1), 5)`)
+  - 5-component state vector: [ρ, ρu, ρv, ρE, ρν̃]ᵀ (`FESystem<2>(FE_Q(1), 5)`)
   - Monolithic sparse linear system (`SparsityPattern` + `SparseMatrix<double>`)
-  - `assemble()`: mesh read → DoF distribution → sparsity → Euler volume integrals + boundary face integrals (wall-slip + Lax-Friedrichs far-field)
+  - `assemble()`: mesh read → DoF distribution → sparsity → freestream init → `assembleResidual()`
+  - `assembleResidual()`: Euler + viscous + SA volume integrals, wall BC (no-slip + SA penalty), far-field Lax-Friedrichs
+  - `assembleLinearized()`: Newton Jacobian (exact Euler, frozen viscous/SA)
+  - `solve()`: Newton iteration with UMFPACK direct solver, under-relaxation, line search
+  - `output()`: VTK/VTU via `DataOut<2>` with derived fields (pressure, Mach, velocity)
+  - `computeLiftCoefficient()` / `computeDragCoefficient()`: boundary integration → wind-axis rotation
   - Freestream state: ISA 5000m, M=0.35, configurable angle of attack
 
 ## 6. Pivot
