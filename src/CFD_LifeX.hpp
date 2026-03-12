@@ -16,11 +16,11 @@
 #include <deal.II/lac/vector.h>
 
 /**
- * @brief CFD solver back-end wrapping life^x (LifeX).
+ * @brief CFD solver back-end using deal.II FEM for 2D compressible RANS.
  *
- * LifeX is a finite-element library for cardiac / fluid simulations.
- * This class implements the four pipeline stages (assemble,
- * assembleLinearized, solve, output) using the LifeX API.
+ * Five-component monolithic system [ρ, ρu, ρv, ρE, ρν̃] with
+ * Spalart-Allmaras turbulence model.  Newton iteration with
+ * UMFPACK direct solver.
  */
 class CFD_LifeX : public CFD {
 public:
@@ -44,6 +44,11 @@ public:
 private:
   bool m_assembled = false;
   bool m_solved = false;
+  bool m_mesh_loaded = false; ///< true after first call to assemble()
+
+  // Newton iteration parameters
+  unsigned int m_max_newton_iterations = 50;
+  double m_newton_tolerance = 1.0e-6;
 
   // deal.II FEM infrastructure
   dealii::Triangulation<2> m_triangulation;
@@ -65,6 +70,10 @@ private:
   double m_E_inf = 0.0;
   double m_alpha_deg = 0.0;
 
+  // Reference quantities for force coefficients
+  double m_V_inf = 0.0;    ///< freestream velocity magnitude [m/s]
+  double m_c_ref = 1.0;    ///< reference chord length [m]
+
   // Physical constants for viscous / SA model
   static constexpr double m_mu_inf =
       1.628e-5;                        // dynamic viscosity [Pa·s] at ISA 5000 m
@@ -74,6 +83,18 @@ private:
 
   /** @brief Compute freestream conservative state from flight conditions. */
   void computeFreestreamState();
+
+  /** @brief Initialize solution vector to uniform freestream state. */
+  void initializeSolutionToFreestream();
+
+  /**
+   * @brief Assemble the FEM residual (RHS) from current m_solution.
+   *
+   * This is the core residual assembly extracted from assemble() so it
+   * can be called repeatedly inside the Newton loop without re-reading
+   * the mesh.
+   */
+  void assembleResidual();
 };
 
 #endif // CFD_LIFEX_HPP
