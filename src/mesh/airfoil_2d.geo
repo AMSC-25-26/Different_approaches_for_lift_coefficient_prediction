@@ -364,8 +364,8 @@ Field[2].DistMax = 8.0;    // grading transition distance
 
 Background Field = 2;
 
-// High-quality quad element algorithm
-Mesh.Algorithm = 8;  // Frontal-Delaunay for Quads
+// Standard Delaunay is more stable for complex splines
+Mesh.Algorithm = 5;  // Delaunay
 Recombine Surface {1};
 
 // Force all-quad mesh by subdivision
