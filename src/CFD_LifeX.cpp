@@ -180,7 +180,8 @@ void CFD_LifeX::assembleResidual() {
   dealii::FEValues<2> fe_values(m_fe, quadrature_formula,
                                 dealii::update_values |
                                     dealii::update_gradients |
-                                    dealii::update_JxW_values);
+                                    dealii::update_JxW_values |
+                                    dealii::update_quadrature_points);
 
   dealii::FEFaceValues<2> fe_face_values(
       m_fe, face_quadrature_formula,
@@ -701,7 +702,8 @@ void CFD_LifeX::assembleLinearized() {
   dealii::FEValues<2> fe_values(m_fe, quadrature_formula,
                                 dealii::update_values |
                                     dealii::update_gradients |
-                                    dealii::update_JxW_values);
+                                    dealii::update_JxW_values |
+                                    dealii::update_quadrature_points);
 
   dealii::FEFaceValues<2> fe_face_values(
       m_fe, face_quadrature_formula,
