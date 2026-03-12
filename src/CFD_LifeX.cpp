@@ -418,7 +418,7 @@ void CFD_LifeX::assembleResidual() {
     // ==============================================================
     // Boundary face integrals (weak BCs)
     // ==============================================================
-    for (unsigned int f = 0; f < dealii::GeometryInfo<2>::faces_per_cell;
+    for (unsigned int f = 0; f < cell->n_faces();
          ++f) {
       if (cell->face(f)->at_boundary()) {
         fe_face_values.reinit(cell, f);
@@ -658,7 +658,7 @@ void CFD_LifeX::initializeWallPoints() {
   std::set<dealii::Point<2>, decltype(point_cmp)> unique_points(point_cmp);
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-    for (unsigned int f = 0; f < dealii::GeometryInfo<2>::faces_per_cell; ++f) {
+    for (unsigned int f = 0; f < cell->n_faces(); ++f) {
       if (cell->face(f)->at_boundary() && cell->face(f)->boundary_id() == 0) {
         for (unsigned int v = 0; v < dealii::GeometryInfo<2>::vertices_per_face; ++v) {
           unique_points.insert(cell->face(f)->vertex(v));
@@ -921,7 +921,7 @@ void CFD_LifeX::assembleLinearized() {
     // ==============================================================
     // Boundary face Jacobian
     // ==============================================================
-    for (unsigned int f = 0; f < dealii::GeometryInfo<2>::faces_per_cell;
+    for (unsigned int f = 0; f < cell->n_faces();
          ++f) {
       if (cell->face(f)->at_boundary()) {
         fe_face_values.reinit(cell, f);
@@ -1295,7 +1295,7 @@ double CFD_LifeX::computeLiftCoefficient() const {
   double force_x = 0.0, force_y = 0.0;
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-    for (unsigned int f = 0; f < dealii::GeometryInfo<2>::faces_per_cell;
+    for (unsigned int f = 0; f < cell->n_faces();
          ++f) {
       if (cell->face(f)->at_boundary() &&
           cell->face(f)->boundary_id() == 0) {
@@ -1397,7 +1397,7 @@ double CFD_LifeX::computeDragCoefficient() const {
   double force_x = 0.0, force_y = 0.0;
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-    for (unsigned int f = 0; f < dealii::GeometryInfo<2>::faces_per_cell;
+    for (unsigned int f = 0; f < cell->n_faces();
          ++f) {
       if (cell->face(f)->at_boundary() &&
           cell->face(f)->boundary_id() == 0) {
