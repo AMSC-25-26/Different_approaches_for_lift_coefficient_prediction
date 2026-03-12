@@ -36,8 +36,8 @@ target_link_libraries(example_cfd PRIVATE cfd_core)
 # Custom target to run the executable with MPI
 # ---------------------------------------------------------------
 add_custom_target(run
-    COMMAND mpirun --allow-run-as-root -np 4 ./example_cfd
+    COMMAND mpirun --allow-run-as-root -np 4 ${CMAKE_BINARY_DIR}/example_cfd
     DEPENDS example_cfd
-    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     COMMENT "Running example_cfd in parallel with 4 MPI processes..."
 )
