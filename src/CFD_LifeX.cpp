@@ -73,7 +73,7 @@ void CFD_LifeX::assemble() {
         throw std::runtime_error("[LifeX] Failed to open mesh file: " + filepath);
     }
 
-    grid_in.read(mesh_file);
+    grid_in.read_msh(mesh_file);
     mesh_file.close();
 
     // Cache wall vertices for distance computation
