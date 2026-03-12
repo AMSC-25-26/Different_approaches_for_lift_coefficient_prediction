@@ -36,12 +36,14 @@ The project will first concentrate to calculate the coefficient like the lift
 
 **CFD_LifeX – Remaining**
 
-- [ ] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
+- [x] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
 
 ### IN PROGRESS
-- **Jacobiano di Newton (first-order)**: lo Jacobiano attuale usa **coefficienti freezati** per i termini viscosi (μ_eff laplaciano) e SA (S̃ e f_w congelati). Lo Jacobiano Euler è invece analitico esatto. Se Newton non converge, il primo posto dove guardare è `assembleLinearized()` in `CFD_LifeX.cpp` e rendere esatti i contributi viscosi/SA.
+- [ ] OpenFOAM backend implementation (fvSchemes, fvSolution) => Next priority?oppure testare LifeX adesso che la fisica è al completo.
 
 ### DONE
+- [x] **Passo 10** – Jacobiano Numerico a Differenze Finite: Sostituito lo Jacobiano di Newton analitico approssimativo in `assembleLinearized()` con una valutazione numerica basata su perturbazione locale dello stato (FD), calcolando variazioni di flussi viscosi e termini sorgente SA esatti rispetto al residuo per garantire una convergenza stringente e robusta.
+- [x] **Passo 9** – Stabilizzazione Numerica: Viscosità artificiale di shock-capturing ($\sim h|V|$) sulle equazioni di Navier-Stokes, e formulazione Streamline Upwind Petrov-Galerkin (SUPG) esatta per l'equazione avvettiva della turbolenza di Spalart-Allmaras. Termini aggiunti sia al residuo che nel calcolo della matrice Jacobiana approssimata.
 - [x] Newton solver with UMFPACK direct solver, under-relaxation and line search – `CFD_LifeX.cpp::solve()`
 - [x] VTK/VTU output via deal.II DataOut (conservative + derived fields: p, Mach, |V|) – `CFD_LifeX.cpp::output()`
 - [x] Lift coefficient: pressure + viscous force integration on airfoil boundary, rotation to wind axes – `CFD_LifeX.cpp::computeLiftCoefficient()`
@@ -90,8 +92,8 @@ Ice_acceleration_model_on_airplane_wing/
   - 5-component state vector: [ρ, ρu, ρv, ρE, ρν̃]ᵀ (`FESystem<2>(FE_Q(1), 5)`)
   - Monolithic sparse linear system (`SparsityPattern` + `SparseMatrix<double>`)
   - `assemble()`: mesh read → DoF distribution → sparsity → freestream init → `assembleResidual()`
-  - `assembleResidual()`: Euler + viscous + SA volume integrals, wall BC (no-slip + SA penalty), far-field Lax-Friedrichs
-  - `assembleLinearized()`: Newton Jacobian (exact Euler, frozen viscous/SA)
+  - `assembleResidual()`: Euler + viscous + SA volume integrals, wall BC (no-slip + SA penalty), far-field Lax-Friedrichs. Includes Artificial Viscosity and SUPG stabilization.
+  - `assembleLinearized()`: Exact Finite-Difference numerical Jacobian computed locally at quadrature points (includes all non-linear sources and numerical fluxes).
   - `solve()`: Newton iteration with UMFPACK direct solver, under-relaxation, line search
   - `output()`: VTK/VTU via `DataOut<2>` with derived fields (pressure, Mach, velocity)
   - `computeLiftCoefficient()` / `computeDragCoefficient()`: boundary integration → wind-axis rotation
