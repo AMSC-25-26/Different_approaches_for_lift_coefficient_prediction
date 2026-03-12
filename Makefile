@@ -41,7 +41,7 @@ compile:
 
 execute:
 	@echo "──── Running example_cfd ────"
-	mpirun -np 1 --allow-run-as-root ./$(EXECUTABLE) 2>&1 | tee run.log
+	mpirun -np 1 ./$(EXECUTABLE) 2>&1 | tee run.log
 	@echo "──── Done ────"
 
 clean:
