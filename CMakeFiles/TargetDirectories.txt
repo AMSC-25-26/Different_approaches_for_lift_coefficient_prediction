@@ -1,0 +1,4 @@
+/home/verri/Ice_acceleration_model_on_airplane_wing/CMakeFiles/cfd_core.dir
+/home/verri/Ice_acceleration_model_on_airplane_wing/CMakeFiles/example_cfd.dir
+/home/verri/Ice_acceleration_model_on_airplane_wing/CMakeFiles/edit_cache.dir
+/home/verri/Ice_acceleration_model_on_airplane_wing/CMakeFiles/rebuild_cache.dir

@@ -20,7 +20,10 @@ add_library(cfd_core STATIC
     src/CFD_LifeX.cpp
 )
 
-target_include_directories(cfd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(cfd_core PUBLIC 
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${DEAL_II_INCLUDE_DIRS}
+)
 deal_ii_setup_target(cfd_core)
 
 # ---------------------------------------------------------------
