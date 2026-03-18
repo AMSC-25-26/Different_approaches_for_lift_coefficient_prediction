@@ -7,6 +7,7 @@
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/fe/fe_values.h>
 #include <deal.II/grid/grid_in.h>
+#include <deal.II/grid/grid_tools.h>
 #include <deal.II/lac/full_matrix.h>
 #include <deal.II/lac/sparse_direct.h>
 #include <deal.II/numerics/data_out.h>
@@ -78,6 +79,7 @@ void CFD_LifeX::assemble() {
 
     // Cache wall vertices for distance computation
     initializeWallPoints();
+
 
     // ------------------------------------------------------------------
     // Step 2: Distribute degrees of freedom

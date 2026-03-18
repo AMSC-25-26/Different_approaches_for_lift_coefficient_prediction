@@ -366,10 +366,8 @@ Background Field = 2;
 
 // Standard Delaunay is more stable for complex splines
 Mesh.Algorithm = 5;  // Delaunay
+Mesh.RecombinationAlgorithm = 3; // Blossom-Quad
 Recombine Surface {1};
-
-// Force all-quad mesh by subdivision
-Mesh.SubdivisionAlgorithm = 1;
 
 // Force MSH 2.2 format for deal.II compatibility
 Mesh.MshFileVersion = 2.2;
@@ -378,3 +376,5 @@ Mesh.MshFileVersion = 2.2;
 Mesh.MeshSizeExtendFromBoundary = 0;
 Mesh.MeshSizeFromPoints = 0;
 Mesh.MeshSizeFromCurvature = 0;
+Mesh.Smoothing = 100;
+
