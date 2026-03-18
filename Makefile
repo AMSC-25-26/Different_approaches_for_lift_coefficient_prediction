@@ -48,19 +48,19 @@ cmake_force:
 SHELL = /bin/sh
 
 # The CMake executable.
-CMAKE_COMMAND = /usr/bin/cmake
+CMAKE_COMMAND = /u/sw/toolchains/gcc-glibc/11.2.0/base/bin/cmake
 
 # The command to remove a file.
-RM = /usr/bin/cmake -E rm -f
+RM = /u/sw/toolchains/gcc-glibc/11.2.0/base/bin/cmake -E rm -f
 
 # Escaping for special characters.
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/verri/Ice_acceleration_model_on_airplane_wing
+CMAKE_SOURCE_DIR = /root/workspace/Ice_acceleration_model_on_airplane_wing
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/verri/Ice_acceleration_model_on_airplane_wing
+CMAKE_BINARY_DIR = /root/workspace/Ice_acceleration_model_on_airplane_wing
 
 #=============================================================================
 # Targets provided globally by CMake.
@@ -68,7 +68,7 @@ CMAKE_BINARY_DIR = /home/verri/Ice_acceleration_model_on_airplane_wing
 # Special rule for the target edit_cache
 edit_cache:
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "No interactive CMake dialog available..."
-	/usr/bin/cmake -E echo No\ interactive\ CMake\ dialog\ available.
+	/u/sw/toolchains/gcc-glibc/11.2.0/base/bin/cmake -E echo No\ interactive\ CMake\ dialog\ available.
 .PHONY : edit_cache
 
 # Special rule for the target edit_cache
@@ -78,7 +78,7 @@ edit_cache/fast: edit_cache
 # Special rule for the target rebuild_cache
 rebuild_cache:
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "Running CMake to regenerate build system..."
-	/usr/bin/cmake --regenerate-during-build -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR)
+	/u/sw/toolchains/gcc-glibc/11.2.0/base/bin/cmake --regenerate-during-build -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR)
 .PHONY : rebuild_cache
 
 # Special rule for the target rebuild_cache
@@ -87,9 +87,9 @@ rebuild_cache/fast: rebuild_cache
 
 # The main all target
 all: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/verri/Ice_acceleration_model_on_airplane_wing/CMakeFiles /home/verri/Ice_acceleration_model_on_airplane_wing//CMakeFiles/progress.marks
+	$(CMAKE_COMMAND) -E cmake_progress_start /root/workspace/Ice_acceleration_model_on_airplane_wing/CMakeFiles /root/workspace/Ice_acceleration_model_on_airplane_wing//CMakeFiles/progress.marks
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 all
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/verri/Ice_acceleration_model_on_airplane_wing/CMakeFiles 0
+	$(CMAKE_COMMAND) -E cmake_progress_start /root/workspace/Ice_acceleration_model_on_airplane_wing/CMakeFiles 0
 .PHONY : all
 
 # The main clean target
@@ -141,6 +141,19 @@ example_cfd: cmake_check_build_system
 example_cfd/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/example_cfd.dir/build.make CMakeFiles/example_cfd.dir/build
 .PHONY : example_cfd/fast
+
+#=============================================================================
+# Target rules for targets named run
+
+# Build rule for target.
+run: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 run
+.PHONY : run
+
+# fast build rule for target.
+run/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/run.dir/build.make CMakeFiles/run.dir/build
+.PHONY : run/fast
 
 src/CFD.o: src/CFD.cpp.o
 .PHONY : src/CFD.o
@@ -270,6 +283,7 @@ help:
 	@echo "... depend"
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
+	@echo "... run"
 	@echo "... cfd_core"
 	@echo "... example_cfd"
 	@echo "... src/CFD.o"

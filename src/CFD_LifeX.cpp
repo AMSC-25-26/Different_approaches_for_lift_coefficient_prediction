@@ -282,7 +282,7 @@ void CFD_LifeX::assembleResidual() {
       const double div_u = du_dx + dv_dy;
 
       // SA eddy viscosity ν_t = ν̃ · f_v1(χ)
-      const double nu_tilde = present_solution_values[q](4) / rho_safe;
+      const double nu_tilde = std::max(present_solution_values[q](4) / rho_safe, 0.0);
       const double nu_lam = m_mu_inf / rho_safe; // kinematic viscosity
       const double chi = nu_tilde / std::max(nu_lam, 1.0e-20);
       const double chi3 = chi * chi * chi;
@@ -566,9 +566,9 @@ void CFD_LifeX::assembleResidual() {
             const double face_JxW = fe_face_values.JxW(q);
 
             // SA far-field flux
-            const double nt_ext = m_nu_tilde_inf;
-            const double nt_int = face_solution_values[q](4) /
-                                  std::max(rho_int, 1.0e-12);
+            const double nt_ext = std::max(m_nu_tilde_inf, 0.0);
+            const double nt_int = std::max(face_solution_values[q](4) /
+                                  std::max(rho_int, 1.0e-12), 0.0);
             const double F_nt_ext = nt_ext * Vn_ext;
             const double F_nt_int = nt_int * Vn_int;
             const double H_nt =
@@ -792,7 +792,7 @@ void CFD_LifeX::assembleLinearized() {
         const double divu = dudx + dvdy;
         const double omegamag = std::abs(dvdx - dudy);
 
-        const double nt = rnt / r;
+        const double nt = std::max(rnt / r, 0.0);
         const double nu_lam = m_mu_inf / r;
         const double chi = nt / std::max(nu_lam, 1.0e-20);
         const double chi3 = chi * chi * chi;
@@ -915,6 +915,19 @@ void CFD_LifeX::assembleLinearized() {
                         v_dot_grad_phi_i * fe_values.shape_value(j, q);
               }
               
+              // Approximate diagonal viscous Jacobian (to prevent singular matrix)
+              if (ci == cj) {
+                  const double rho_val = std::max(sol_values[q](0), 1.0e-12);
+                  const double nu_kin = m_mu_inf / rho_val;
+                  if (ci == 1 || ci == 2) {
+                      val += nu_kin * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
+                  } else if (ci == 4) {
+                      const double nt_val = std::max(sol_values[q](4) / rho_val, 0.0);
+                      const double diffc = (nu_kin + nt_val) / sigma_sa;
+                      val += diffc * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
+                  }
+              }
+              
               cell_matrix(i, j) += val * JxW;
             }
           }
@@ -1016,10 +1029,10 @@ void CFD_LifeX::assembleLinearized() {
               r_in * u_in * Vn_in + p_in * n[0],
               r_in * v_in * Vn_in + p_in * n[1],
               r_in * H_in * Vn_in,
-              U_int(4) * Vn_in
+              std::max(U_int(4), 0.0) * Vn_in
             };
 
-            const double U_ext[5] = { m_rho_inf, m_rho_inf * m_u_inf, m_rho_inf * m_v_inf, m_rho_inf * m_E_inf, m_rho_inf * m_nu_tilde_inf };
+            const double U_ext[5] = { m_rho_inf, m_rho_inf * m_u_inf, m_rho_inf * m_v_inf, m_rho_inf * m_E_inf, std::max(m_rho_inf * m_nu_tilde_inf, 0.0) };
             const double Vn_ext = m_u_inf * n[0] + m_v_inf * n[1];
             const double H_ext = (m_E_inf + m_p_inf / m_rho_inf);
             const double a_ext = std::sqrt(gamma_gas * m_p_inf / m_rho_inf);
