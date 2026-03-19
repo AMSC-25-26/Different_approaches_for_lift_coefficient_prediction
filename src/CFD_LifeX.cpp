@@ -232,9 +232,10 @@ void CFD_LifeX::assembleResidual() {
       const double u = rho_u / rho_safe;
       const double v = rho_v / rho_safe;
 
-      // Pressure (ideal gas EOS)
-      const double p =
-          (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v));
+      // Pressure (ideal gas EOS) – clamped to avoid negative pressure
+      const double p = std::max(
+          (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v)),
+          1.0e-6 * m_p_inf);
 
       // Convective (Euler) flux in x-direction:  F_x
       const double flux_x[4] = {rho_u, rho_u * u + p, rho_v * u,
@@ -402,6 +403,12 @@ void CFD_LifeX::assembleResidual() {
         const unsigned int c = m_fe.system_to_component_index(i).first;
 
         if (c == 4) {
+          // SA Galerkin convective flux: ∫ ∇φ · (u·ρν̃, v·ρν̃) dΩ
+          const double rho_nu_tilde_q = present_solution_values[q](4);
+          cell_rhs(i) += (fe_values.shape_grad(i, q)[0] * u * rho_nu_tilde_q +
+                          fe_values.shape_grad(i, q)[1] * v * rho_nu_tilde_q) *
+                         JxW;
+
           // Diffusion
           cell_rhs(i) -= diff_coeff *
                          (fe_values.shape_grad(i, q)[0] * dnt_dx +
@@ -410,7 +417,7 @@ void CFD_LifeX::assembleResidual() {
           // Galerkin Source
           cell_rhs(i) += fe_values.shape_value(i, q) * sa_source * JxW;
 
-          // SUPG Stabilization:  - ∫ (τ_SA * V · ∇φ_i) * R_SA  dΩ  (negative sign since RHS = -Residual)
+          // SUPG Stabilization
           const double v_dot_grad_phi = u * fe_values.shape_grad(i, q)[0] + 
                                         v * fe_values.shape_grad(i, q)[1];
           cell_rhs(i) -= m_c_supg_sa * tau_SA * v_dot_grad_phi * R_SA * JxW;
@@ -447,9 +454,10 @@ void CFD_LifeX::assembleResidual() {
             const double u_w = rho_u_w / rho_safe_w;
             const double v_w = rho_v_w / rho_safe_w;
 
-            const double p_w =
+            const double p_w = std::max(
                 (gamma_gas - 1.0) *
-                (rho_E_w - 0.5 * rho_w * (u_w * u_w + v_w * v_w));
+                (rho_E_w - 0.5 * rho_w * (u_w * u_w + v_w * v_w)),
+                1.0e-6 * m_p_inf);
 
             const dealii::Tensor<1, 2> normal =
                 fe_face_values.normal_vector(q);
@@ -532,10 +540,11 @@ void CFD_LifeX::assembleResidual() {
             const double u_int = rhou_int / rho_int_safe;
             const double v_int = rhov_int / rho_int_safe;
 
-            const double p_int =
+            const double p_int = std::max(
                 (gamma_gas - 1.0) *
                 (rhoE_int -
-                 0.5 * rho_int * (u_int * u_int + v_int * v_int));
+                 0.5 * rho_int * (u_int * u_int + v_int * v_int)),
+                1.0e-6 * m_p_inf);
             const double Vn_int = u_int * nx + v_int * ny;
 
             const double U_int[4] = {rho_int, rhou_int, rhov_int,
@@ -554,7 +563,7 @@ void CFD_LifeX::assembleResidual() {
 
             // Maximum wave speed
             const double a_int = std::sqrt(
-                gamma_gas * std::max(p_int, 1.0e-12) / rho_int_safe);
+                std::max(gamma_gas * p_int / rho_int_safe, 1.0e-12));
             const double lambda = std::abs(Vn_int) + a_int;
 
             // Lax-Friedrichs flux
@@ -749,7 +758,8 @@ void CFD_LifeX::assembleLinearized() {
       const double u = rho_u / rho_s;
       const double v = rho_v / rho_s;
       const double V2 = u * u + v * v;
-      const double p = (gamma_gas - 1.0) * (rho_E - 0.5 * rho * V2);
+      const double p = std::max((gamma_gas - 1.0) * (rho_E - 0.5 * rho * V2),
+                                1.0e-6 * m_p_inf);
       const double H = (rho_E + p) / rho_s;
 
       // ==========================================================
@@ -775,7 +785,8 @@ void CFD_LifeX::assembleLinearized() {
         const double u_vel = ru / r;
         const double v_vel = rv / r;
         const double Vsq = u_vel * u_vel + v_vel * v_vel;
-        const double pr = (gamma_gas - 1.0) * (rE - 0.5 * r * Vsq);
+        const double pr = std::max((gamma_gas - 1.0) * (rE - 0.5 * r * Vsq),
+                                   1.0e-6 * m_p_inf);
 
         // Euler Fluxes
         Fx[0] = ru;                      Fy[0] = rv;
@@ -902,16 +913,15 @@ void CFD_LifeX::assembleLinearized() {
               val += (fe_values.shape_grad(i, q)[0] * dFx_dU[ci] + 
                       fe_values.shape_grad(i, q)[1] * dFy_dU[ci]) * fe_values.shape_value(j, q);
               
-              // Standard source term (negative because RHS logic is cell_rhs += Source)
-              val -= dS_dU[ci] * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
+              // Standard source term: R includes +φ·S, so Jacobian includes +∂S/∂U
+              val += dS_dU[ci] * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
               
               // SUPG terms for component 4 (Spalart Allmaras)
               if (ci == 4) {
                  const double v_dot_grad_phi_i = u_base * fe_values.shape_grad(i, q)[0] + 
                                                  v_base * fe_values.shape_grad(i, q)[1];
-                 // Chain rule for SUPG: ∂/∂U ( m_c_supg_sa * tau * (v·∇φ) * R_SA )
-                 // Note: neglecting the derivative of velocity inside v·∇φ for simplicity/stability
-                 val += m_c_supg_sa * (dTau_dU * R_SA_base + tau_base * dRSA_dU) * 
+                 // R includes -SUPG, so Jacobian includes -∂(SUPG)/∂U
+                 val -= m_c_supg_sa * (dTau_dU * R_SA_base + tau_base * dRSA_dU) * 
                         v_dot_grad_phi_i * fe_values.shape_value(j, q);
               }
               
@@ -926,6 +936,13 @@ void CFD_LifeX::assembleLinearized() {
                       const double diffc = (nu_kin + nt_val) / sigma_sa;
                       val += diffc * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
                   }
+                  // Pseudo-time stepping: add M/Δτ diagonal damping for robustness
+                  // Δτ = CFL * h / (|V| + a), CFL ramped by Newton solver
+                  const double V_local = std::sqrt(V2);
+                  const double a_local = std::sqrt(std::max(gamma_gas * p / rho_s, 1.0e-12));
+                  const double h_loc = cell->diameter();
+                  const double dt_pseudo = m_cfl_pseudo * h_loc / (V_local + a_local + 1.0e-12);
+                  val += (rho_s / dt_pseudo) * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
               }
               
               cell_matrix(i, j) += val * JxW;
@@ -960,7 +977,8 @@ void CFD_LifeX::assembleLinearized() {
             const double ru = U_f(1), rv = U_f(2), rE = U_f(3);
             const double u_vel = ru / r, v_vel = rv / r;
             const double Vsq = u_vel * u_vel + v_vel * v_vel;
-            const double pr = (gamma_gas - 1.0) * (rE - 0.5 * r * Vsq);
+            const double pr = std::max((gamma_gas - 1.0) * (rE - 0.5 * r * Vsq),
+                                       1.0e-6 * m_p_inf);
             
             F_n[0] = 0.0;
             F_n[1] = pr * n[0];
@@ -1018,10 +1036,11 @@ void CFD_LifeX::assembleLinearized() {
             const double r_in = std::max(U_int(0), 1.0e-12);
             const double u_in = U_int(1) / r_in, v_in = U_int(2) / r_in;
             const double Vsq_in = u_in * u_in + v_in * v_in;
-            const double p_in = (gamma_gas - 1.0) * (U_int(3) - 0.5 * r_in * Vsq_in);
+            const double p_in = std::max((gamma_gas - 1.0) * (U_int(3) - 0.5 * r_in * Vsq_in),
+                                        1.0e-6 * m_p_inf);
             const double H_in = (U_int(3) + p_in) / r_in;
             const double Vn_in = u_in * n[0] + v_in * n[1];
-            const double a_in = std::sqrt(gamma_gas * std::max(p_in, 1.0e-12) / r_in);
+            const double a_in = std::sqrt(std::max(gamma_gas * p_in / r_in, 1.0e-12));
             const double lambda_in = std::abs(Vn_in) + a_in;
 
             double F_int[5] = {
@@ -1132,34 +1151,101 @@ void CFD_LifeX::solve() {
 
   for (unsigned int iteration = 0; iteration < m_max_newton_iterations;
        ++iteration) {
-    // 1. Assemble Jacobian  J = ∂R/∂U
+    // Ramp pseudo-time CFL: start with strong damping, increase as solution matures
+    m_cfl_pseudo = 0.5 * std::pow(1.5, static_cast<double>(iteration));
+    m_cfl_pseudo = std::min(m_cfl_pseudo, 1000.0); // cap CFL
+
+    // 1. Assemble Jacobian  J = ∂R/∂U  (includes pseudo-time damping)
     assembleLinearized();
 
     // 2. Solve  J · δU = -R
-    //    Note: m_system_rhs contains R(U), we need to solve J δU = -R
     m_newton_update = m_system_rhs;
     m_newton_update *= -1.0;
 
     direct_solver.initialize(m_system_matrix);
     direct_solver.solve(m_newton_update);
 
-    // 3. Update solution:  U^{n+1} = U^n + δU
-    //    Apply under-relaxation for robustness
-    double omega = 1.0; // relaxation factor
-
-    // Simple line search: if update is too large, reduce step
-    const double update_norm = m_newton_update.l2_norm();
-    const double solution_norm = m_solution.l2_norm();
-    if (update_norm > 0.5 * solution_norm && iteration < 5) {
-      omega = 0.5 * solution_norm / update_norm;
-      omega = std::max(omega, 0.01);
+    // Guard: check for NaN in Newton update
+    {
+      bool has_nan = false;
+      for (unsigned int i = 0; i < m_newton_update.size(); ++i) {
+        if (!std::isfinite(m_newton_update(i))) { has_nan = true; break; }
+      }
+      if (has_nan) {
+        std::cerr << "[LifeX] WARNING: NaN detected in Newton update at iteration "
+                  << (iteration + 1) << ". Skipping update." << std::endl;
+        assembleResidual();
+        continue;
+      }
     }
 
-    m_solution.add(omega, m_newton_update);
+    // 3. Backtracking line search
+    const double update_norm = m_newton_update.l2_norm();
+    const double solution_norm = m_solution.l2_norm();
+    const double prev_residual_norm = residual_norm;
 
-    // 4. Reassemble residual for convergence check
-    assembleResidual();
-    residual_norm = m_system_rhs.l2_norm();
+    // Initial omega based on iteration stage
+    double omega = std::min(1.0, 0.3 * solution_norm / std::max(update_norm, 1.0e-30));
+    omega = std::max(omega, 0.001);
+
+    // Save current solution for backtracking
+    dealii::Vector<double> solution_backup = m_solution;
+
+    bool accepted = false;
+    for (int bt = 0; bt < 6; ++bt) {
+      m_solution = solution_backup;
+      m_solution.add(omega, m_newton_update);
+
+      // Clamp solution to physical realizability
+      {
+        std::vector<dealii::types::global_dof_index> local_dof_indices(
+            m_fe.dofs_per_cell);
+        const double rho_min = 1.0e-3 * m_rho_inf;
+        const double p_min   = 1.0e-3 * m_p_inf;
+        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+          cell->get_dof_indices(local_dof_indices);
+          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+            const unsigned int comp = m_fe.system_to_component_index(i).first;
+            const auto idx = local_dof_indices[i];
+            if (comp == 0 && m_solution(idx) < rho_min)
+              m_solution(idx) = rho_min;
+            else if (comp == 4 && m_solution(idx) < 0.0)
+              m_solution(idx) = 0.0;
+          }
+          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+            const unsigned int comp = m_fe.system_to_component_index(i).first;
+            if (comp == 3) {
+              const unsigned int vert = m_fe.system_to_component_index(i).second;
+              double rho_v_node = rho_min, ru_node = 0.0, rv_node = 0.0;
+              for (unsigned int j = 0; j < m_fe.dofs_per_cell; ++j) {
+                if (m_fe.system_to_component_index(j).second == vert) {
+                  const unsigned int cj = m_fe.system_to_component_index(j).first;
+                  if (cj == 0) rho_v_node = m_solution(local_dof_indices[j]);
+                  else if (cj == 1) ru_node = m_solution(local_dof_indices[j]);
+                  else if (cj == 2) rv_node = m_solution(local_dof_indices[j]);
+                }
+              }
+              const double ke = 0.5 * (ru_node * ru_node + rv_node * rv_node) / std::max(rho_v_node, rho_min);
+              const double rhoE_min = ke + p_min / (gamma_gas - 1.0);
+              const auto idx = local_dof_indices[i];
+              if (m_solution(idx) < rhoE_min)
+                m_solution(idx) = rhoE_min;
+            }
+          }
+        }
+      }
+
+      // Evaluate new residual
+      assembleResidual();
+      residual_norm = m_system_rhs.l2_norm();
+
+      if (residual_norm <= 1.1 * prev_residual_norm || bt == 5) {
+        accepted = true;
+        break;
+      }
+      // Residual increased: halve omega and retry
+      omega *= 0.5;
+    }
 
     const double relative_residual =
         residual_norm / std::max(initial_residual_norm, 1.0e-30);

@@ -36,12 +36,11 @@ The project will first concentrate to calculate the coefficient like the lift
 
 **CFD_LifeX – Remaining**
 
-- [x] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
-
 ### IN PROGRESS
 - [ ] OpenFOAM backend implementation (fvSchemes, fvSolution) => Next priority?oppure testare LifeX adesso che la fisica è al completo.
 
 ### DONE
+- [x] Wall-distance solver: replace the placeholder constant `d` in the SA destruction term with a proper wall-distance field (e.g. solve ∇²d = -1 or use a geometric search)
 - [x] **Passo 10** – Jacobiano Numerico a Differenze Finite: Sostituito lo Jacobiano di Newton analitico approssimativo in `assembleLinearized()` con una valutazione numerica basata su perturbazione locale dello stato (FD), calcolando variazioni di flussi viscosi e termini sorgente SA esatti rispetto al residuo per garantire una convergenza stringente e robusta.
 - [x] **Passo 9** – Stabilizzazione Numerica: Viscosità artificiale di shock-capturing ($\sim h|V|$) sulle equazioni di Navier-Stokes, e formulazione Streamline Upwind Petrov-Galerkin (SUPG) esatta per l'equazione avvettiva della turbolenza di Spalart-Allmaras. Termini aggiunti sia al residuo che nel calcolo della matrice Jacobiana approssimata.
 - [x] Newton solver with UMFPACK direct solver, under-relaxation and line search – `CFD_LifeX.cpp::solve()`

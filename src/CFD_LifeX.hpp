@@ -83,6 +83,9 @@ private:
   
   // Numerical Jacobian parameter
   double m_fd_eps = 1.0e-7;  ///< Finite difference step size
+  
+  // Pseudo-time stepping CFL for Jacobian damping (ramped by Newton solver)
+  double m_cfl_pseudo = 1.0;  ///< CFL number for pseudo-time stepping
 
   // Physical constants for viscous / SA model
   static constexpr double m_mu_inf =
