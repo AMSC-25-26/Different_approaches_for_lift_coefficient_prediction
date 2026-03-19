@@ -440,7 +440,7 @@ void CFD_LifeX::assembleResidual() {
         fe_face_values.get_function_gradients(m_solution,
                                               face_solution_gradients);
 
-        if (boundary_id == 0) {
+        if (boundary_id == 1) {
           // --------------------------------------------------
           // Wall (airfoil) – no-slip viscous wall
           // --------------------------------------------------
@@ -515,7 +515,7 @@ void CFD_LifeX::assembleResidual() {
               }
             }
           }
-        } else if (boundary_id == 1) {
+        } else if (boundary_id == 2) {
           // --------------------------------------------------
           // Far-field: Lax-Friedrichs numerical flux
           // --------------------------------------------------
@@ -671,7 +671,7 @@ void CFD_LifeX::initializeWallPoints() {
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     for (unsigned int f = 0; f < cell->n_faces(); ++f) {
-      if (cell->face(f)->at_boundary() && cell->face(f)->boundary_id() == 0) {
+      if (cell->face(f)->at_boundary() && cell->face(f)->boundary_id() == 1) {
         for (unsigned int v = 0; v < dealii::GeometryInfo<2>::vertices_per_face; ++v) {
           unique_points.insert(cell->face(f)->vertex(v));
         }
@@ -966,7 +966,7 @@ void CFD_LifeX::assembleLinearized() {
         fe_face_values.get_function_gradients(m_solution,
                                               face_sol_gradients);
 
-        if (bid == 0) {
+        if (bid == 1) {
           // ==========================================================
           // Wall Boundary Jacobian (Finite Difference)
           // ==========================================================
@@ -1026,7 +1026,7 @@ void CFD_LifeX::assembleLinearized() {
               }
             }
           }
-        } else if (bid == 1) {
+        } else if (bid == 2) {
           // ==========================================================
           // Far-Field Boundary Jacobian (Finite Difference Lax-Friedrichs)
           // ==========================================================
@@ -1152,7 +1152,7 @@ void CFD_LifeX::solve() {
   for (unsigned int iteration = 0; iteration < m_max_newton_iterations;
        ++iteration) {
     // Ramp pseudo-time CFL: start with strong damping, increase as solution matures
-    m_cfl_pseudo = 0.5 * std::pow(1.5, static_cast<double>(iteration));
+    m_cfl_pseudo = std::min(0.5 * (1.0 + iteration), 10.0);
     m_cfl_pseudo = std::min(m_cfl_pseudo, 1000.0); // cap CFL
 
     // 1. Assemble Jacobian  J = ∂R/∂U  (includes pseudo-time damping)
@@ -1185,7 +1185,9 @@ void CFD_LifeX::solve() {
     const double prev_residual_norm = residual_norm;
 
     // Initial omega based on iteration stage
-    double omega = std::min(1.0, 0.3 * solution_norm / std::max(update_norm, 1.0e-30));
+    double omega = 0.1;
+    if (iteration > 5) omega = 0.5;
+    if (iteration > 10) omega = 1.0;
     omega = std::max(omega, 0.001);
 
     // Save current solution for backtracking
@@ -1239,12 +1241,27 @@ void CFD_LifeX::solve() {
       assembleResidual();
       residual_norm = m_system_rhs.l2_norm();
 
-      if (residual_norm <= 1.1 * prev_residual_norm || bt == 5) {
+      if (residual_norm <= 1.0 * prev_residual_norm) {
         accepted = true;
+        break;
+      }
+      if (bt == 5) {
+        if (residual_norm < 1.2 * prev_residual_norm) { // limit the damage
+           accepted = true;
+        } else {
+           accepted = false;
+        }
         break;
       }
       // Residual increased: halve omega and retry
       omega *= 0.5;
+    }
+
+    if (!accepted) {
+      residual_norm = prev_residual_norm;
+      m_solution = solution_backup;
+      assembleResidual();
+      m_cfl_pseudo = std::max(m_cfl_pseudo * 0.5, 0.001);
     }
 
     const double relative_residual =
@@ -1401,7 +1418,7 @@ double CFD_LifeX::computeLiftCoefficient() const {
     for (unsigned int f = 0; f < cell->n_faces();
          ++f) {
       if (cell->face(f)->at_boundary() &&
-          cell->face(f)->boundary_id() == 0) {
+          cell->face(f)->boundary_id() == 1) {
         fe_face_values.reinit(cell, f);
         fe_face_values.get_function_values(m_solution, face_sol);
         fe_face_values.get_function_gradients(m_solution, face_grads);
@@ -1503,7 +1520,7 @@ double CFD_LifeX::computeDragCoefficient() const {
     for (unsigned int f = 0; f < cell->n_faces();
          ++f) {
       if (cell->face(f)->at_boundary() &&
-          cell->face(f)->boundary_id() == 0) {
+          cell->face(f)->boundary_id() == 1) {
         fe_face_values.reinit(cell, f);
         fe_face_values.get_function_values(m_solution, face_sol);
         fe_face_values.get_function_gradients(m_solution, face_grads);
