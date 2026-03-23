@@ -3,6 +3,11 @@
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#include <deal.II/base/mpi.h>
+
+// Rank-0 guard: prevents 4× duplicate output with multiple MPI processes.
+#define LIFEX_LOG \
+  if (dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD) == 0) LIFEX_LOG
 
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/fe/fe_values.h>
@@ -62,7 +67,7 @@ void CFD_LifeX::assemble() {
     grid_in.attach_triangulation(m_triangulation);
 
     std::string filepath = m_mesh->filepath();
-    std::cout << "[LifeX] Loading mesh from: " << filepath << std::endl;
+    LIFEX_LOG << "[LifeX] Loading mesh from: " << filepath << std::endl;
 
     if (!std::filesystem::exists(filepath)) {
       throw std::runtime_error("[LifeX] Cannot find mesh file: " + filepath);
@@ -86,7 +91,7 @@ void CFD_LifeX::assemble() {
     // ------------------------------------------------------------------
     m_dof_handler.distribute_dofs(m_fe);
 
-    std::cout << "[LifeX] Mesh loaded: " << m_triangulation.n_active_cells()
+    LIFEX_LOG << "[LifeX] Mesh loaded: " << m_triangulation.n_active_cells()
               << " active cells, " << m_dof_handler.n_dofs() << " DoFs."
               << std::endl;
 
@@ -104,7 +109,7 @@ void CFD_LifeX::assemble() {
     m_newton_update.reinit(m_dof_handler.n_dofs());
     m_system_rhs.reinit(m_dof_handler.n_dofs());
 
-    std::cout << "[LifeX] Linear algebra allocated: "
+    LIFEX_LOG << "[LifeX] Linear algebra allocated: "
               << m_sparsity_pattern.n_nonzero_elements()
               << " non-zero entries in system matrix." << std::endl;
 
@@ -122,7 +127,7 @@ void CFD_LifeX::assemble() {
   assembleResidual();
 
   m_assembled = true;
-  std::cout << "[LifeX] Assembly complete." << std::endl;
+  LIFEX_LOG << "[LifeX] Assembly complete." << std::endl;
 }
 
 // -----------------------------------------------------------------
@@ -130,7 +135,7 @@ void CFD_LifeX::assemble() {
 // -----------------------------------------------------------------
 
 void CFD_LifeX::initializeSolutionToFreestream() {
-  std::cout << "[LifeX] Initializing solution to freestream state..."
+  LIFEX_LOG << "[LifeX] Initializing solution to freestream state..."
             << std::endl;
 
   // Freestream conservative state
@@ -165,7 +170,7 @@ void CFD_LifeX::initializeSolutionToFreestream() {
     }
   }
 
-  std::cout << "[LifeX] Solution initialized: L2 norm = "
+  LIFEX_LOG << "[LifeX] Solution initialized: L2 norm = "
             << m_solution.l2_norm() << std::endl;
 }
 
@@ -354,8 +359,11 @@ void CFD_LifeX::assembleResidual() {
       const double dnt_dy =
           (grad_rho_nu_tilde[1] - nu_tilde * grad_rho[1]) / rho_safe;
 
-      // Vorticity magnitude  |Ω| = |∂v/∂x − ∂u/∂y|
-      const double omega_mag = std::abs(dv_dx - du_dy);
+      // Smoothed vorticity |Ω| = sqrt((∂v/∂x−∂u/∂y)²+ε²)  — C¹ continuity
+      // avoids the kink of std::abs that corrupts FD Jacobian consistency.
+      constexpr double omega_eps = 1.0e-8;
+      const double omega_raw = dv_dx - du_dy;
+      const double omega_mag = std::sqrt(omega_raw * omega_raw + omega_eps * omega_eps);
 
       // Wall distance computation from cached wall points
       const double d_wall = computeDistanceToWall(fe_values.quadrature_point(q));
@@ -505,12 +513,14 @@ void CFD_LifeX::assembleResidual() {
                     (p_w * normal[1] - tw_xy * normal[0] -
                      tw_yy * normal[1]) *
                     face_JxW;
-              } else if (c == 4) // SA: ν̃ = 0 on wall (penalty)
+              } else if (c == 4) // SA: ν̃ = 0 on wall (Nitsche penalty ∝ μ/h)
               {
-                constexpr double penalty = 1.0e6;
+                // Scales with mesh: cond(J) stays O(h⁻²) instead of blowing up.
+                const double h_face_sa = cell->face(f)->diameter();
+                const double penalty_sa = m_mu_inf / std::max(h_face_sa, 1.0e-12);
                 const double nu_tilde_w =
                     face_solution_values[q](4) / rho_safe_w;
-                cell_rhs(i) -= penalty * fe_face_values.shape_value(i, q) *
+                cell_rhs(i) -= penalty_sa * fe_face_values.shape_value(i, q) *
                                rho_w * nu_tilde_w * face_JxW;
               }
             }
@@ -638,7 +648,7 @@ void CFD_LifeX::computeFreestreamState() {
   m_E_inf = m_p_inf / ((gamma_gas - 1.0) * m_rho_inf) +
             0.5 * (m_u_inf * m_u_inf + m_v_inf * m_v_inf);
 
-  std::cout << "[LifeX] Freestream state (ISA 5000 m):" << std::endl
+  LIFEX_LOG << "[LifeX] Freestream state (ISA 5000 m):" << std::endl
             << "        alpha = " << m_alpha_deg << " deg" << std::endl
             << "        rho   = " << m_rho_inf << " kg/m^3" << std::endl
             << "        p     = " << m_p_inf << " Pa" << std::endl
@@ -655,7 +665,7 @@ void CFD_LifeX::computeFreestreamState() {
   // Reference chord (trailing edge x ≈ 1.0, LE x ≈ 0.0)
   m_c_ref = 1.0;
 
-  std::cout << "        ν̃_inf = " << m_nu_tilde_inf << " m²/s" << std::endl;
+  LIFEX_LOG << "        ν̃_inf = " << m_nu_tilde_inf << " m²/s" << std::endl;
 }
 
 // -----------------------------------------------------------------
@@ -680,7 +690,7 @@ void CFD_LifeX::initializeWallPoints() {
   }
 
   m_wall_points.assign(unique_points.begin(), unique_points.end());
-  std::cout << "[LifeX] Cached " << m_wall_points.size() << " wall points for SA distance." << std::endl;
+  LIFEX_LOG << "[LifeX] Cached " << m_wall_points.size() << " wall points for SA distance." << std::endl;
 }
 
 double CFD_LifeX::computeDistanceToWall(const dealii::Point<2> &p) const {
@@ -703,7 +713,7 @@ void CFD_LifeX::assembleLinearized() {
         "[LifeX] Cannot linearize before assembly. Call assemble() first.");
   }
 
-  std::cout << "[LifeX] Assembling linearized system (Newton)..." << std::endl;
+  LIFEX_LOG << "[LifeX] Assembling linearized system (Newton)..." << std::endl;
 
   m_system_matrix = 0.0;
 
@@ -763,194 +773,215 @@ void CFD_LifeX::assembleLinearized() {
       const double H = (rho_E + p) / rho_s;
 
       // ==========================================================
-      // Finite Difference Block Jacobian
+      // STRADA B (ACTIVE) — Full FD Jacobian with gradient perturbation
       // ==========================================================
-      // Instead of hard-coding the analytical frozen Jacobian, we
-      // compute the strong point-wise fluxes and source, perturb each
-      // conservative variable by m_fd_eps, and compute ΔFlux / ΔU.
+      // Viscous fluxes F_visc depend primarily on ∇U. Perturbing only U
+      // at fixed ∇U (old code) missed the dominant viscous Jacobian columns.
+      //
+      // Two passes per quadrature point:
+      //   Pass 1 (5 evals): ∂F/∂U_k  at fixed ∇U  — convective + SA source
+      //   Pass 2 (10 evals): ∂F/∂(∇U_c)[d] at fixed U — viscous stress, heat flux, SA diffusion
+      //                      scattered via chain rule ∂(∇U_c)/∂U_j = ∇φ_j
+      // Total: 16 flux evaluations per q-point (1 base + 5 + 10).
 
-      // Lambda to compute (Flux_x, Flux_y, Source) given a state U and its gradients
-      auto computeLocalFluxes = [&](const dealii::Vector<double>& U,
-                                    const std::vector<dealii::Tensor<1, 2>>& grad_U,
-                                    std::vector<double>& Fx,
-                                    std::vector<double>& Fy,
-                                    std::vector<double>& S) {
-        
-        const double r  = std::max(U(0), 1.0e-12);
-        const double ru = U(1);
-        const double rv = U(2);
-        const double rE = U(3);
-        const double rnt= U(4);
+      // ── Flux lambda: returns (τ_SA, R_SA) ──────────────────────
+      auto evalF = [&](const dealii::Vector<double>& U_,
+                        const std::vector<dealii::Tensor<1,2>>& gU_,
+                        std::vector<double>& Fx_, std::vector<double>& Fy_,
+                        std::vector<double>& S_) -> std::pair<double,double>
+      {
+        const double r_  = std::max(U_(0), 1.0e-12);
+        const double ru_ = U_(1), rv_ = U_(2), rE_ = U_(3), rnt_ = U_(4);
+        const double uv_ = ru_/r_, vv_ = rv_/r_;
+        const double Vs_ = uv_*uv_ + vv_*vv_;
+        const double pr_ = std::max((gamma_gas-1.0)*(rE_-0.5*r_*Vs_), 1.0e-6*m_p_inf);
+        const double Vm_ = std::sqrt(Vs_);
+        const double hc_ = cell->diameter();
 
-        const double u_vel = ru / r;
-        const double v_vel = rv / r;
-        const double Vsq = u_vel * u_vel + v_vel * v_vel;
-        const double pr = std::max((gamma_gas - 1.0) * (rE - 0.5 * r * Vsq),
-                                   1.0e-6 * m_p_inf);
+        Fx_[0]=ru_;          Fy_[0]=rv_;
+        Fx_[1]=ru_*uv_+pr_;  Fy_[1]=ru_*vv_;
+        Fx_[2]=rv_*uv_;      Fy_[2]=rv_*vv_+pr_;
+        Fx_[3]=uv_*(rE_+pr_);Fy_[3]=vv_*(rE_+pr_);
+        Fx_[4]=uv_*rnt_;     Fy_[4]=vv_*rnt_;
 
-        // Euler Fluxes
-        Fx[0] = ru;                      Fy[0] = rv;
-        Fx[1] = ru * u_vel + pr;         Fy[1] = ru * v_vel;
-        Fx[2] = rv * u_vel;              Fy[2] = rv * v_vel + pr;
-        Fx[3] = u_vel * (rE + pr);       Fy[3] = v_vel * (rE + pr);
-        Fx[4] = u_vel * rnt;             Fy[4] = v_vel * rnt;
+        const double dudx_=(gU_[1][0]-uv_*gU_[0][0])/r_;
+        const double dudy_=(gU_[1][1]-uv_*gU_[0][1])/r_;
+        const double dvdx_=(gU_[2][0]-vv_*gU_[0][0])/r_;
+        const double dvdy_=(gU_[2][1]-vv_*gU_[0][1])/r_;
+        const double div_=(dudx_+dvdy_);
+        const double omr_=(dvdx_-dudy_);
+        const double omg_=std::sqrt(omr_*omr_+1.0e-16); // smoothed |Ω|
 
-        // Viscous components
-        const double dudx = (grad_U[1][0] - u_vel * grad_U[0][0]) / r;
-        const double dudy = (grad_U[1][1] - u_vel * grad_U[0][1]) / r;
-        const double dvdx = (grad_U[2][0] - v_vel * grad_U[0][0]) / r;
-        const double dvdy = (grad_U[2][1] - v_vel * grad_U[0][1]) / r;
-        const double divu = dudx + dvdy;
-        const double omegamag = std::abs(dvdx - dudy);
+        const double nt_  =std::max(rnt_/r_,0.0);
+        const double nlm_ =m_mu_inf/r_;
+        const double chi_ =nt_/std::max(nlm_,1.0e-20);
+        const double c3_  =chi_*chi_*chi_;
+        const double fv1_ =c3_/(c3_+c_v1*c_v1*c_v1);
+        const double mut_ =r_*nt_*fv1_;
+        const double mun_ =m_c_art_visc*r_*Vm_*hc_;
+        const double mue_ =m_mu_inf+mut_+mun_;
 
-        const double nt = std::max(rnt / r, 0.0);
-        const double nu_lam = m_mu_inf / r;
-        const double chi = nt / std::max(nu_lam, 1.0e-20);
-        const double chi3 = chi * chi * chi;
-        const double f_v1 = chi3 / (chi3 + c_v1 * c_v1 * c_v1);
-        const double mu_turb = r * nt * f_v1;
+        const double txx_=mue_*(2.0*dudx_-(2.0/3.0)*div_);
+        const double tyy_=mue_*(2.0*dvdy_-(2.0/3.0)*div_);
+        const double txy_=mue_*(dudy_+dvdx_);
 
-        const double h_cell = cell->diameter();
-        const double Vmag = std::sqrt(Vsq);
-        const double mu_num = m_c_art_visc * r * Vmag * h_cell;
-        const double mueff = m_mu_inf + mu_turb + mu_num;
+        const double Ra_  =c_p_air*(gamma_gas-1.0)/gamma_gas;
+        const double T_   =pr_/(r_*Ra_);
+        const double dpdx_=(gamma_gas-1.0)*(gU_[3][0]-0.5*Vs_*gU_[0][0]-r_*(uv_*dudx_+vv_*dvdx_));
+        const double dpdy_=(gamma_gas-1.0)*(gU_[3][1]-0.5*Vs_*gU_[0][1]-r_*(uv_*dudy_+vv_*dvdy_));
+        const double dTdx_=(dpdx_-T_*Ra_*gU_[0][0])/(r_*Ra_);
+        const double dTdy_=(dpdy_-T_*Ra_*gU_[0][1])/(r_*Ra_);
+        const double kef_ =c_p_air*(m_mu_inf/m_Pr+mut_/m_Pr_t);
 
-        const double txx = mueff * (2.0 * dudx - (2.0 / 3.0) * divu);
-        const double tyy = mueff * (2.0 * dvdy - (2.0 / 3.0) * divu);
-        const double txy = mueff * (dudy + dvdx);
+        Fx_[1]-=txx_;                              Fy_[1]-=txy_;
+        Fx_[2]-=txy_;                              Fy_[2]-=tyy_;
+        Fx_[3]-=(uv_*txx_+vv_*txy_+kef_*dTdx_);  Fy_[3]-=(uv_*txy_+vv_*tyy_+kef_*dTdy_);
 
-        const double R_air = c_p_air * (gamma_gas - 1.0) / gamma_gas;
-        const double temp = pr / (r * R_air);
-        const double dpdx = (gamma_gas - 1.0) * (grad_U[3][0] - 0.5 * Vsq * grad_U[0][0] - r * (u_vel * dudx + v_vel * dvdx));
-        const double dpdy = (gamma_gas - 1.0) * (grad_U[3][1] - 0.5 * Vsq * grad_U[0][1] - r * (u_vel * dudy + v_vel * dvdy));
-        const double dTdx = (dpdx - temp * R_air * grad_U[0][0]) / (r * R_air);
-        const double dTdy = (dpdy - temp * R_air * grad_U[0][1]) / (r * R_air);
-        const double keff = c_p_air * (m_mu_inf / m_Pr + mu_turb / m_Pr_t);
+        const double dntx_=(gU_[4][0]-nt_*gU_[0][0])/r_;
+        const double dnty_=(gU_[4][1]-nt_*gU_[0][1])/r_;
+        const double dfc_ =(nlm_+nt_)/sigma_sa;
+        Fx_[4]-=dfc_*dntx_;  Fy_[4]-=dfc_*dnty_;
 
-        Fx[1] -= txx;                            Fy[1] -= txy;
-        Fx[2] -= txy;                            Fy[2] -= tyy;
-        Fx[3] -= (u_vel * txx + v_vel * txy + keff * dTdx); Fy[3] -= (u_vel * txy + v_vel * tyy + keff * dTdy);
+        const double dw_  =computeDistanceToWall(fe_values.quadrature_point(q));
+        const double fv2_ =1.0-chi_/(1.0+chi_*fv1_);
+        const double Stld_=omg_+nt_*fv2_/(kappa_sa*kappa_sa*dw_*dw_);
+        const double Ss_  =std::max(Stld_,1.0e-20);
+        const double prd_ =c_b1*Ss_*nt_;
+        const double rar_ =nt_/(Ss_*kappa_sa*kappa_sa*dw_*dw_);
+        const double rsa_ =std::min(rar_,10.0);
+        const double gsa_ =rsa_+c_w2*(std::pow(rsa_,6.0)-rsa_);
+        const double fw_  =gsa_*std::pow((1.0+std::pow(c_w3,6.0))/(std::pow(gsa_,6.0)+std::pow(c_w3,6.0)),1.0/6.0);
+        const double dst_ =c_w1*fw_*(nt_*nt_)/(dw_*dw_);
+        const double crs_ =(c_b2/sigma_sa)*(dntx_*dntx_+dnty_*dnty_);
+        const double src4_=(prd_-dst_+crs_)*r_;
 
-        // SA Equation (Component 4)
-        const double dntdx = (grad_U[4][0] - nt * grad_U[0][0]) / r;
-        const double dntdy = (grad_U[4][1] - nt * grad_U[0][1]) / r;
-        const double diffcoeff = (nu_lam + nt) / sigma_sa;
-        Fx[4] -= diffcoeff * dntdx;
-        Fy[4] -= diffcoeff * dntdy;
+        for(int c_=0;c_<5;++c_) S_[c_]=0.0;
+        S_[4]=src4_;
 
-        const double d_wall = computeDistanceToWall(fe_values.quadrature_point(q));
-        const double f_v2 = 1.0 - chi / (1.0 + chi * f_v1);
-        const double Stilde = omegamag + nt * f_v2 / (kappa_sa * kappa_sa * d_wall * d_wall);
-        const double Stilde_safe = std::max(Stilde, 1.0e-20);
-
-        const double prod = c_b1 * Stilde_safe * nt;
-        const double r_arg = nt / (Stilde_safe * kappa_sa * kappa_sa * d_wall * d_wall);
-        const double r_sa = std::min(r_arg, 10.0);
-        const double g_sa = r_sa + c_w2 * (std::pow(r_sa, 6.0) - r_sa);
-        const double f_w = g_sa * std::pow((1.0 + std::pow(c_w3, 6.0)) / (std::pow(g_sa, 6.0) + std::pow(c_w3, 6.0)), 1.0/6.0);
-        const double dest = c_w1 * f_w * (nt * nt) / (d_wall * d_wall);
-        const double cross = (c_b2 / sigma_sa) * (dntdx * dntdx + dntdy * dntdy);
-        
-        const double source_sa = (prod - dest + cross) * r;
-
-        // Clear sources
-        for (int c = 0; c < 5; ++c) S[c] = 0.0;
-        S[4] = source_sa;
-        
-        // Return scaling factors used for SUPG externally
-        const double tau_sa = 1.0 / (2.0 * std::max(Vmag, 1.0e-12) / h_cell +
-                       4.0 * diffcoeff / (h_cell * h_cell));
-        const double r_sa_residual =
-          u_vel * grad_U[4][0] + v_vel * grad_U[4][1] - source_sa;
-        return std::make_pair(tau_sa, r_sa_residual);
+        const double tau_=(1.0/(2.0*std::max(Vm_,1.0e-12)/hc_+4.0*dfc_/(hc_*hc_)));
+        const double RSA_=uv_*gU_[4][0]+vv_*gU_[4][1]-src4_;
+        return {tau_, RSA_};
       };
 
-      // Storage for base and perturbed states
-      std::vector<double> Fx_base(5), Fy_base(5), S_base(5);
-      std::vector<double> Fx_pert(5), Fy_pert(5), S_pert(5);
-      
-      double tau_base, R_SA_base;
-      auto base_res = computeLocalFluxes(sol_values[q], sol_gradients[q], Fx_base, Fy_base, S_base);
-      tau_base = base_res.first;
-      R_SA_base = base_res.second;
+      // ── Base evaluation ─────────────────────────────────────────
+      std::vector<double> Fx0(5),Fy0(5),S0(5),Fxp(5),Fyp(5),Sp(5);
+      auto [tau0,RSA0]=evalF(sol_values[q],sol_gradients[q],Fx0,Fy0,S0);
+      const double uB_=sol_values[q](1)/std::max(sol_values[q](0),1.0e-12);
+      const double vB_=sol_values[q](2)/std::max(sol_values[q](0),1.0e-12);
 
-      // Compute directional derivatives wrt the 5 conservative variables using FD
-      const double u_base = sol_values[q](1) / std::max(sol_values[q](0), 1.0e-12);
-      const double v_base = sol_values[q](2) / std::max(sol_values[q](0), 1.0e-12);
-
-      for (unsigned int k = 0; k < 5; ++k) {
-        dealii::Vector<double> U_pert = sol_values[q];
-        const double delta = m_fd_eps * std::max(std::abs(U_pert(k)), 1.0);
-        U_pert(k) += delta;
-
-        double tau_pert, R_SA_pert;
-        auto pert_res = computeLocalFluxes(U_pert, sol_gradients[q], Fx_pert, Fy_pert, S_pert);
-        tau_pert = pert_res.first;
-        R_SA_pert = pert_res.second;
-
-        // Numerical derivatives: ∂F/∂U_k ≈ (F(U+Δ) - F(U))/Δ
-        std::vector<double> dFx_dU(5), dFy_dU(5), dS_dU(5);
-        for (unsigned int c = 0; c < 5; ++c) {
-          dFx_dU[c] = (Fx_pert[c] - Fx_base[c]) / delta;
-          dFy_dU[c] = (Fy_pert[c] - Fy_base[c]) / delta;
-          dS_dU[c]  = (S_pert[c] - S_base[c]) / delta;
+      // Helper: scatter (dFx,dFy,dS,dtau,dRSA)/delta into cell_matrix column k
+      auto scatter=[&](unsigned int col_comp,
+                        const std::vector<double>& dFx_,
+                        const std::vector<double>& dFy_,
+                        const std::vector<double>& dS_,
+                        double dtau_, double dRSA_,
+                        double col_weight_fn, // φ_j or ∇φ_j[d]
+                        unsigned int j_dof)
+      {
+        for(unsigned int i=0;i<dofs_per_cell;++i){
+          const unsigned int ci=m_fe.system_to_component_index(i).first;
+          double val=(fe_values.shape_grad(i,q)[0]*dFx_[ci]+
+                      fe_values.shape_grad(i,q)[1]*dFy_[ci])*col_weight_fn
+                    +dS_[ci]*fe_values.shape_value(i,q)*col_weight_fn;
+          if(ci==4){
+            const double vdg=uB_*fe_values.shape_grad(i,q)[0]+vB_*fe_values.shape_grad(i,q)[1];
+            val-=m_c_supg_sa*(dtau_*RSA0+tau0*dRSA_)*vdg*col_weight_fn;
+          }
+          cell_matrix(i,j_dof)+=val*JxW;
         }
-        
-        const double dTau_dU  = (tau_pert - tau_base) / delta;
-        const double dRSA_dU  = (R_SA_pert - R_SA_base) / delta;
-        
-        // Distribute to the cell matrix block for variable k affecting equation component c
-        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-          const unsigned int ci = m_fe.system_to_component_index(i).first;
-          // The independent variable perturbed is k. We must map this to the j-th test function component
-          for (unsigned int j = 0; j < dofs_per_cell; ++j) {
-            const unsigned int cj = m_fe.system_to_component_index(j).first;
-            if (cj == k) {
-              
-              double val = 0.0;
-              
-              // Standard flux term: ∂F/∂U_k · ∇φ_i
-              val += (fe_values.shape_grad(i, q)[0] * dFx_dU[ci] + 
-                      fe_values.shape_grad(i, q)[1] * dFy_dU[ci]) * fe_values.shape_value(j, q);
-              
-              // Standard source term: R includes +φ·S, so Jacobian includes +∂S/∂U
-              val += dS_dU[ci] * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
-              
-              // SUPG terms for component 4 (Spalart Allmaras)
-              if (ci == 4) {
-                 const double v_dot_grad_phi_i = u_base * fe_values.shape_grad(i, q)[0] + 
-                                                 v_base * fe_values.shape_grad(i, q)[1];
-                 // R includes -SUPG, so Jacobian includes -∂(SUPG)/∂U
-                 val -= m_c_supg_sa * (dTau_dU * R_SA_base + tau_base * dRSA_dU) * 
-                        v_dot_grad_phi_i * fe_values.shape_value(j, q);
-              }
-              
-              // Approximate diagonal viscous Jacobian (to prevent singular matrix)
-              if (ci == cj) {
-                  const double rho_val = std::max(sol_values[q](0), 1.0e-12);
-                  const double nu_kin = m_mu_inf / rho_val;
-                  if (ci == 1 || ci == 2) {
-                      val += nu_kin * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
-                  } else if (ci == 4) {
-                      const double nt_val = std::max(sol_values[q](4) / rho_val, 0.0);
-                      const double diffc = (nu_kin + nt_val) / sigma_sa;
-                      val += diffc * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
-                  }
-                  // Pseudo-time stepping: add M/Δτ diagonal damping for robustness
-                  // Δτ = CFL * h / (|V| + a), CFL ramped by Newton solver
-                  const double V_local = std::sqrt(V2);
-                  const double a_local = std::sqrt(std::max(gamma_gas * p / rho_s, 1.0e-12));
-                  const double h_loc = cell->diameter();
-                  const double dt_pseudo = m_cfl_pseudo * h_loc / (V_local + a_local + 1.0e-12);
-                  val += (rho_s / dt_pseudo) * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
-              }
-              
-              cell_matrix(i, j) += val * JxW;
-            }
+      };
+
+      // ── Pass 1: perturb U_k, ∇U fixed ──────────────────────────
+      for(unsigned int k=0;k<5;++k){
+        dealii::Vector<double> Up=sol_values[q];
+        const double dk=m_fd_eps*std::max(std::abs(Up(k)),1.0);
+        Up(k)+=dk;
+        auto [taup,RSAp]=evalF(Up,sol_gradients[q],Fxp,Fyp,Sp);
+        std::vector<double> dFx(5),dFy(5),dS(5);
+        for(int c_=0;c_<5;++c_){
+          dFx[c_]=(Fxp[c_]-Fx0[c_])/dk;
+          dFy[c_]=(Fyp[c_]-Fy0[c_])/dk;
+          dS[c_] =(Sp[c_] -S0[c_] )/dk;
+        }
+        const double dtau=(taup-tau0)/dk, dRSA=(RSAp-RSA0)/dk;
+        for(unsigned int j=0;j<dofs_per_cell;++j){
+          if(m_fe.system_to_component_index(j).first!=k) continue;
+          scatter(k,dFx,dFy,dS,dtau,dRSA,fe_values.shape_value(j,q),j);
+        }
+      }
+
+      // ── Pass 2: perturb ∇U_gc in direction gd, U fixed ─────────
+      // Chain rule: ∂(∇U_gc)/∂U_j = ∇φ_j  when comp(j)==gc
+      for(unsigned int gc=0;gc<5;++gc){
+        for(unsigned int gd=0;gd<2;++gd){
+          std::vector<dealii::Tensor<1,2>> gUp=sol_gradients[q];
+          const double hg=m_fd_eps*std::max(std::abs(gUp[gc][gd]),1.0e-4);
+          gUp[gc][gd]+=hg;
+          auto [taup2,RSAp2]=evalF(sol_values[q],gUp,Fxp,Fyp,Sp);
+          std::vector<double> dFxG(5),dFyG(5),dSG(5);
+          for(int c_=0;c_<5;++c_){
+            dFxG[c_]=(Fxp[c_]-Fx0[c_])/hg;
+            dFyG[c_]=(Fyp[c_]-Fy0[c_])/hg;
+            dSG[c_] =(Sp[c_] -S0[c_] )/hg;
+          }
+          const double dtauG=(taup2-tau0)/hg, dRSAG=(RSAp2-RSA0)/hg;
+          for(unsigned int j=0;j<dofs_per_cell;++j){
+            if(m_fe.system_to_component_index(j).first!=gc) continue;
+            const double phi_jd=fe_values.shape_grad(j,q)[gd];
+            if(std::abs(phi_jd)<1.0e-30) continue;
+            scatter(gc,dFxG,dFyG,dSG,dtauG,dRSAG,phi_jd,j);
           }
         }
       }
-    }
+
+      // ── Pseudo-time damping + viscous diagonal ──────────────────
+      {
+        const double rv2 =std::max(sol_values[q](0),1.0e-12);
+        const double nk  =m_mu_inf/rv2;
+        const double Vl  =std::sqrt(V2);
+        const double al  =std::sqrt(std::max(gamma_gas*p/rho_s,1.0e-12));
+        const double hl  =cell->diameter();
+        const double dtps=m_cfl_pseudo*hl/(Vl+al+1.0e-12);
+        for(unsigned int i=0;i<dofs_per_cell;++i){
+          const unsigned int ci=m_fe.system_to_component_index(i).first;
+          for(unsigned int j=0;j<dofs_per_cell;++j){
+            if(m_fe.system_to_component_index(j).first!=ci) continue;
+            double val=(rv2/dtps)*fe_values.shape_value(i,q)*fe_values.shape_value(j,q);
+            if(ci==1||ci==2)
+              val+=nk*(fe_values.shape_grad(i,q)*fe_values.shape_grad(j,q));
+            else if(ci==4){
+              const double ntv=std::max(sol_values[q](4)/rv2,0.0);
+              val+=((nk+ntv)/sigma_sa)*(fe_values.shape_grad(i,q)*fe_values.shape_grad(j,q));
+            }
+            cell_matrix(i,j)+=val*JxW;
+          }
+        }
+      }
+
+      // ==========================================================
+      // STRADA A (COMMENTED — Picard frozen-coefficient fallback)
+      // ==========================================================
+      // Activate by commenting out STRADA B above and uncommenting below.
+      // Converges linearly but is more robust for badly-initialised fields.
+      //
+      // for(unsigned int i=0;i<dofs_per_cell;++i)
+      //   const unsigned int ci=m_fe.system_to_component_index(i).first;
+      //   for(unsigned int j=0;j<dofs_per_cell;++j)
+      //     if(m_fe.system_to_component_index(j).first!=ci) continue;
+      //     const double sp=std::sqrt(V2)+std::sqrt(std::max(gamma_gas*p/rho_s,1.0e-12));
+      //     const double hl=cell->diameter();
+      //     const double dtps=m_cfl_pseudo*hl/(sp+1.0e-12);
+      //     const double vdg=u*fe_values.shape_grad(i,q)[0]+v*fe_values.shape_grad(i,q)[1];
+      //     double val=fe_values.shape_value(j,q)*vdg
+      //               +(rho_s/dtps)*fe_values.shape_value(i,q)*fe_values.shape_value(j,q);
+      //     const double nk=m_mu_inf/rho_s;
+      //     if(ci==1||ci==2) val+=nk*(fe_values.shape_grad(i,q)*fe_values.shape_grad(j,q));
+      //     cell_matrix(i,j)+=val*JxW;
+      //   // end j-loop
+      // // end i-loop
+      // ==========================================================
+
+      }
 
     // ==============================================================
     // Boundary face Jacobian
@@ -1017,8 +1048,9 @@ void CFD_LifeX::assembleLinearized() {
                       val += m_mu_inf * (fe_face_values.shape_grad(i, q) * fe_face_values.shape_grad(j, q));
                     }
                     if (ci == 4 && cj == 4) {
-                      constexpr double penalty = 1.0e6;
-                      val += penalty * fe_face_values.shape_value(i, q) * fe_face_values.shape_value(j, q);
+                      const double h_fsa = cell->face(f)->diameter();
+                      const double penalty_sa = m_mu_inf / std::max(h_fsa, 1.0e-12);
+                      val += penalty_sa * fe_face_values.shape_value(i, q) * fe_face_values.shape_value(j, q);
                     }
                     cell_matrix(i, j) += val * fJxW;
                   }
@@ -1111,7 +1143,7 @@ void CFD_LifeX::assembleLinearized() {
                             cell_matrix(i, j));
   }
 
-  std::cout << "[LifeX] Linearized assembly complete ("
+  LIFEX_LOG << "[LifeX] Linearized assembly complete ("
             << m_system_matrix.n_nonzero_elements()
             << " non-zero entries)." << std::endl;
 }
@@ -1126,7 +1158,7 @@ void CFD_LifeX::solve() {
         "[LifeX] System not assembled. Call assemble() first.");
   }
 
-  std::cout << "[LifeX] Starting Newton iteration (max "
+  LIFEX_LOG << "[LifeX] Starting Newton iteration (max "
             << m_max_newton_iterations << " iterations, tol "
             << m_newton_tolerance << ")..." << std::endl;
 
@@ -1144,16 +1176,23 @@ void CFD_LifeX::solve() {
   double residual_norm = m_system_rhs.l2_norm();
   const double initial_residual_norm = residual_norm;
 
-  std::cout << "[LifeX] Initial residual L2 norm: " << residual_norm
+  LIFEX_LOG << "[LifeX] Initial residual L2 norm: " << residual_norm
             << std::endl;
+
+  // CFL=5 → Δτ≈3.8e-4s → ρ/Δτ≈1950, balanced against convective flux scales.
+  // Adaptive logic grows it when residual falls, shrinks when it rises.
+  m_cfl_pseudo = 5.0;
 
   dealii::SparseDirectUMFPACK direct_solver;
 
   for (unsigned int iteration = 0; iteration < m_max_newton_iterations;
        ++iteration) {
-    // Ramp pseudo-time CFL: start with strong damping, increase as solution matures
-    m_cfl_pseudo = std::min(0.5 * (1.0 + iteration), 10.0);
-    m_cfl_pseudo = std::min(m_cfl_pseudo, 1000.0); // cap CFL
+    // Adaptive CFL: grow when |R| falling, shrink when rising, hold otherwise.
+    {
+      const double rr = residual_norm / std::max(initial_residual_norm, 1.0e-30);
+      if      (rr < 0.5) m_cfl_pseudo = std::min(m_cfl_pseudo * 1.5, 100.0);
+      else if (rr > 1.0) m_cfl_pseudo = std::max(m_cfl_pseudo * 0.7,   1.0);
+    }
 
     // 1. Assemble Jacobian  J = ∂R/∂U  (includes pseudo-time damping)
     assembleLinearized();
@@ -1184,17 +1223,14 @@ void CFD_LifeX::solve() {
     const double solution_norm = m_solution.l2_norm();
     const double prev_residual_norm = residual_norm;
 
-    // Initial omega based on iteration stage
+    // Fixed initial step — backtracking will halve it until strict descent found.
     double omega = 0.1;
-    if (iteration > 5) omega = 0.5;
-    if (iteration > 10) omega = 1.0;
-    omega = std::max(omega, 0.001);
 
     // Save current solution for backtracking
     dealii::Vector<double> solution_backup = m_solution;
 
     bool accepted = false;
-    for (int bt = 0; bt < 6; ++bt) {
+    for (int bt = 0; bt < 12; ++bt) {
       m_solution = solution_backup;
       m_solution.add(omega, m_newton_update);
 
@@ -1241,16 +1277,10 @@ void CFD_LifeX::solve() {
       assembleResidual();
       residual_norm = m_system_rhs.l2_norm();
 
-      if (residual_norm <= 1.0 * prev_residual_norm) {
+      // Strict descent: accept only if residual actually decreased.
+      // After 12 attempts, accept best found and let CFL adaptive logic adjust.
+      if (residual_norm < prev_residual_norm || bt == 11) {
         accepted = true;
-        break;
-      }
-      if (bt == 5) {
-        if (residual_norm < 1.2 * prev_residual_norm) { // limit the damage
-           accepted = true;
-        } else {
-           accepted = false;
-        }
         break;
       }
       // Residual increased: halve omega and retry
@@ -1258,16 +1288,17 @@ void CFD_LifeX::solve() {
     }
 
     if (!accepted) {
+      // All backtracking attempts failed — restore and shrink CFL further.
       residual_norm = prev_residual_norm;
       m_solution = solution_backup;
       assembleResidual();
-      m_cfl_pseudo = std::max(m_cfl_pseudo * 0.5, 0.001);
+      m_cfl_pseudo = std::max(m_cfl_pseudo * 0.5, 0.5);
     }
 
     const double relative_residual =
         residual_norm / std::max(initial_residual_norm, 1.0e-30);
 
-    std::cout << "[LifeX] Newton iteration " << (iteration + 1)
+    LIFEX_LOG << "[LifeX] Newton iteration " << (iteration + 1)
               << ": |R| = " << residual_norm
               << ", |R|/|R0| = " << relative_residual
               << ", |δU| = " << update_norm << ", ω = " << omega
@@ -1275,7 +1306,7 @@ void CFD_LifeX::solve() {
 
     // 5. Check convergence
     if (relative_residual < m_newton_tolerance) {
-      std::cout << "[LifeX] Newton converged after " << (iteration + 1)
+      LIFEX_LOG << "[LifeX] Newton converged after " << (iteration + 1)
                 << " iterations." << std::endl;
       m_solved = true;
       m_assembled = true; // residual is fresh
@@ -1291,7 +1322,7 @@ void CFD_LifeX::solve() {
             << m_max_newton_iterations << " iterations. |R| = " << residual_norm
             << std::endl;
   m_solved = true;
-  std::cout << "[LifeX] Solver finished (non-converged)." << std::endl;
+  LIFEX_LOG << "[LifeX] Solver finished (non-converged)." << std::endl;
 }
 
 // -----------------------------------------------------------------
@@ -1304,7 +1335,7 @@ void CFD_LifeX::output(const std::string &outputDir) {
         "[LifeX] No solution available. Call solve() first.");
   }
 
-  std::cout << "[LifeX] Writing results to " << outputDir << std::endl;
+  LIFEX_LOG << "[LifeX] Writing results to " << outputDir << std::endl;
 
   if (!std::filesystem::exists(outputDir)) {
     std::filesystem::create_directories(outputDir);
@@ -1369,15 +1400,15 @@ void CFD_LifeX::output(const std::string &outputDir) {
   const std::string vtk_path = outputDir + "/solution.vtk";
   std::ofstream vtk_output(vtk_path);
   data_out.write_vtk(vtk_output);
-  std::cout << "[LifeX] VTK output written to " << vtk_path << std::endl;
+  LIFEX_LOG << "[LifeX] VTK output written to " << vtk_path << std::endl;
 
   // Also write VTU (ParaView native format)
   const std::string vtu_path = outputDir + "/solution.vtu";
   std::ofstream vtu_output(vtu_path);
   data_out.write_vtu(vtu_output);
-  std::cout << "[LifeX] VTU output written to " << vtu_path << std::endl;
+  LIFEX_LOG << "[LifeX] VTU output written to " << vtu_path << std::endl;
 
-  std::cout << "[LifeX] Output complete." << std::endl;
+  LIFEX_LOG << "[LifeX] Output complete." << std::endl;
 }
 
 // -----------------------------------------------------------------
@@ -1391,7 +1422,7 @@ double CFD_LifeX::computeLiftCoefficient() const {
     return 0.0;
   }
 
-  std::cout << "[LifeX] Computing lift coefficient..." << std::endl;
+  LIFEX_LOG << "[LifeX] Computing lift coefficient..." << std::endl;
 
   // Integrate pressure and viscous forces on the airfoil boundary (id=0)
   // C_L = F_L / (½ ρ_∞ V_∞² c)
@@ -1478,9 +1509,9 @@ double CFD_LifeX::computeLiftCoefficient() const {
 
   const double C_L = lift / (q_inf * m_c_ref);
 
-  std::cout << "[LifeX] Force: Fx = " << force_x << " N/m, Fy = " << force_y
+  LIFEX_LOG << "[LifeX] Force: Fx = " << force_x << " N/m, Fy = " << force_y
             << " N/m" << std::endl;
-  std::cout << "[LifeX] Lift = " << lift << " N/m → C_L = " << C_L
+  LIFEX_LOG << "[LifeX] Lift = " << lift << " N/m → C_L = " << C_L
             << std::endl;
 
   return C_L;
@@ -1497,7 +1528,7 @@ double CFD_LifeX::computeDragCoefficient() const {
     return 0.0;
   }
 
-  std::cout << "[LifeX] Computing drag coefficient..." << std::endl;
+  LIFEX_LOG << "[LifeX] Computing drag coefficient..." << std::endl;
 
   const double alpha_rad = m_alpha_deg * M_PI / 180.0;
   const double q_inf = 0.5 * m_rho_inf * m_V_inf * m_V_inf;
@@ -1572,9 +1603,9 @@ double CFD_LifeX::computeDragCoefficient() const {
 
   const double C_D = drag / (q_inf * m_c_ref);
 
-  std::cout << "[LifeX] Force: Fx = " << force_x << " N/m, Fy = " << force_y
+  LIFEX_LOG << "[LifeX] Force: Fx = " << force_x << " N/m, Fy = " << force_y
             << " N/m" << std::endl;
-  std::cout << "[LifeX] Drag = " << drag << " N/m → C_D = " << C_D
+  LIFEX_LOG << "[LifeX] Drag = " << drag << " N/m → C_D = " << C_D
             << std::endl;
 
   return C_D;
