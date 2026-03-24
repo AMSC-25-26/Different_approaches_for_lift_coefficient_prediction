@@ -94,6 +94,16 @@ private:
   static constexpr double m_Pr_t = 0.9; // turbulent Prandtl number
   double m_nu_tilde_inf = 0.0;          // freestream SA variable [m²/s]
 
+  // Unsteady simulation and time-stepping parameters
+  bool m_unsteady_mode = false;          ///< Enable unsteady mode
+  double m_dt = 0.01;                    ///< Time step size [s]
+  double m_t_ramp = 10.0;                ///< Ramp duration [s]
+  double m_t_end = 10.0;                 ///< End time [s]
+  double m_ramp_factor = 1.0;            ///< Smooth ramp factor [0, 1]
+
+  // Solution history for time-dependent equations
+  dealii::Vector<double> m_solution_old; ///< Solution from previous time step
+
   /** @brief Compute freestream conservative state from flight conditions. */
   void computeFreestreamState();
 
@@ -104,6 +114,9 @@ private:
 
   /** @brief Initialize solution vector to uniform freestream state. */
   void initializeSolutionToFreestream();
+
+  /** @brief Initialize solution vector to zero. */
+  void initializeSolutionToZero();
 
   /**
    * @brief Assemble the FEM residual (RHS) from current m_solution.

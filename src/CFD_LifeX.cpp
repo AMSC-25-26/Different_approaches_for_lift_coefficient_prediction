@@ -163,6 +163,11 @@ void CFD_LifeX::assemble() {
     // ------------------------------------------------------------------
     initializeSolutionToFreestream();
 
+    // Keep the previous-time solution consistent before the first residual
+    // assembly; otherwise FEValues sees a 0-sized vector and aborts.
+    m_solution_old.reinit(m_dof_handler.n_dofs());
+    m_solution_old = m_solution;
+
     m_mesh_loaded = true;
   }
 
@@ -194,13 +199,6 @@ void CFD_LifeX::initializeSolutionToFreestream() {
       rhoE_zero,               // ρE    (thermal energy only)
       m_rho_inf * m_nu_tilde_inf  // ρν̃ (SA variable at freestream level)
   };
-
-  // Loop over all DoFs and set each component to its freestream value
-  for (unsigned int i = 0; i < m_dof_handler.n_dofs(); ++i) {
-    const unsigned int comp =
-        m_fe.system_to_component_index(i % m_fe.dofs_per_cell).first;
-    // More robust: use the component extractor from the DoFHandler
-  }
 
   // Use deal.II's VectorTools to interpolate a constant function
   // We need a vector-valued function returning the freestream state
@@ -839,8 +837,6 @@ void CFD_LifeX::assembleLinearized() {
       const double V2 = u * u + v * v;
       const double p = std::max((gamma_gas - 1.0) * (rho_E - 0.5 * rho * V2),
                                 1.0e-6 * m_p_inf);
-      const double H = (rho_E + p) / rho_s;
-
       // ==========================================================
       // Finite Difference Block Jacobian
       // ==========================================================
@@ -1247,6 +1243,9 @@ void CFD_LifeX::solve() {
 
   unsigned int time_step = 0;
   double current_time = 0.0;
+  unsigned int retry_count = 0;
+  constexpr unsigned int max_time_step_retries = 8;
+  constexpr double min_dt = 1.0e-5;
 
   // Allocate old-solution vector (used in assembleResidual for the mass term)
   m_solution_old.reinit(m_dof_handler.n_dofs());
@@ -1398,7 +1397,26 @@ void CFD_LifeX::solve() {
     if (!time_step_converged) {
       std::cerr << "[LifeX]   WARNING: Newton did NOT converge at time step "
                 << time_step << " (t = " << current_time << " s)." << std::endl;
+
+      // Roll back and retry this physical time step with a smaller dt.
+      m_solution = m_solution_old;
+      current_time -= m_dt;
+      --time_step;
+
+      ++retry_count;
+      if (m_dt <= min_dt || retry_count > max_time_step_retries) {
+        throw std::runtime_error(
+            "[LifeX] Time-step adaptation failed: Newton did not converge and minimum dt/retry limit reached.");
+      }
+
+      m_dt *= 0.5;
+      std::cerr << "[LifeX]   Retrying with reduced dt = " << m_dt
+                << " s (retry " << retry_count << "/" << max_time_step_retries
+                << ")." << std::endl;
+      continue;
     }
+
+    retry_count = 0;
 
     // ------------------------------------------------------------------
     // Output: write VTU every output_freq steps and at the final step
