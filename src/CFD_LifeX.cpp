@@ -817,6 +817,21 @@ void CFD_LifeX::assembleLinearized() {
   std::vector<std::vector<dealii::Tensor<1, 2>>> face_sol_gradients(
       n_face_q, std::vector<dealii::Tensor<1, 2>>(5));
 
+  // Component-aware FD perturbation for a more stable numerical Jacobian.
+  const double fd_component_scale[5] = {1.0, 0.35, 0.35, 0.2, 0.1};
+  const double fd_component_floor[5] = {
+      std::max(m_rho_inf, 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_u_inf), 1.0), 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_v_inf), 1.0), 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_E_inf), 1.0), 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_nu_tilde_inf), 1.0e-6), 1.0e-12)};
+  auto fd_delta_for_component = [&](const unsigned int k,
+                                    const double value) {
+    const double magnitude = std::max(std::abs(value), fd_component_floor[k]);
+    const double delta = m_fd_eps * fd_component_scale[k] * magnitude;
+    return std::max(delta, 1.0e-12);
+  };
+
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     fe_values.reinit(cell);
     cell_matrix = 0;
@@ -955,7 +970,7 @@ void CFD_LifeX::assembleLinearized() {
 
       for (unsigned int k = 0; k < 5; ++k) {
         dealii::Vector<double> U_pert = sol_values[q];
-        const double delta = m_fd_eps * std::max(std::abs(U_pert(k)), 1.0);
+        const double delta = fd_delta_for_component(k, U_pert(k));
         U_pert(k) += delta;
 
         double tau_pert, R_SA_pert;
@@ -1066,7 +1081,7 @@ void CFD_LifeX::assembleLinearized() {
 
             for (unsigned int k = 0; k < 5; ++k) {
               dealii::Vector<double> U_pert = face_sol_values[q];
-              const double delta = m_fd_eps * std::max(std::abs(U_pert(k)), 1.0);
+              const double delta = fd_delta_for_component(k, U_pert(k));
               U_pert(k) += delta;
 
               computeWallFluxes(U_pert, n, Fn_pert);
@@ -1156,7 +1171,7 @@ void CFD_LifeX::assembleLinearized() {
 
             for (unsigned int k = 0; k < 5; ++k) {
               dealii::Vector<double> U_pert = face_sol_values[q];
-              const double delta = m_fd_eps * std::max(std::abs(U_pert(k)), 1.0);
+              const double delta = fd_delta_for_component(k, U_pert(k));
               U_pert(k) += delta;
 
               computeLaxFriedrichsFluxes(U_pert, n, Fn_pert);
@@ -1222,6 +1237,33 @@ void CFD_LifeX::solve() {
   const std::string tol_str = getParameter("newton_tol");
   if (!tol_str.empty()) m_newton_tolerance = std::stod(tol_str);
 
+  const std::string fd_eps_str = getParameter("fd_eps");
+  if (!fd_eps_str.empty()) m_fd_eps = std::stod(fd_eps_str);
+
+  // Line-search and Newton stabilization knobs
+  double ls_eta = 0.98;                  // require at least 2% reduction
+  double growth_trigger = 1.02;          // residual growth threshold
+  unsigned int growth_limit = 3;         // consecutive growths before dt cut
+  double cap_rho_rel = 0.05;             // max |delta rho| / rho_inf
+  double cap_mom_rel = 0.10;             // max |delta rho*u| / (rho_inf*V_inf)
+  double cap_E_rel = 0.10;               // max |delta rhoE| / (rho_inf*E_inf)
+  double cap_sa_rel = 0.20;              // max |delta rho*nu_tilde| / (rho_inf*nu_tilde_inf)
+
+  const std::string ls_eta_str = getParameter("newton_ls_eta");
+  if (!ls_eta_str.empty()) ls_eta = std::stod(ls_eta_str);
+  const std::string growth_trigger_str = getParameter("newton_growth_trigger");
+  if (!growth_trigger_str.empty()) growth_trigger = std::stod(growth_trigger_str);
+  const std::string growth_limit_str = getParameter("newton_growth_limit");
+  if (!growth_limit_str.empty()) growth_limit = static_cast<unsigned int>(std::stoi(growth_limit_str));
+  const std::string cap_rho_rel_str = getParameter("newton_cap_rho_rel");
+  if (!cap_rho_rel_str.empty()) cap_rho_rel = std::stod(cap_rho_rel_str);
+  const std::string cap_mom_rel_str = getParameter("newton_cap_mom_rel");
+  if (!cap_mom_rel_str.empty()) cap_mom_rel = std::stod(cap_mom_rel_str);
+  const std::string cap_E_rel_str = getParameter("newton_cap_E_rel");
+  if (!cap_E_rel_str.empty()) cap_E_rel = std::stod(cap_E_rel_str);
+  const std::string cap_sa_rel_str = getParameter("newton_cap_sa_rel");
+  if (!cap_sa_rel_str.empty()) cap_sa_rel = std::stod(cap_sa_rel_str);
+
   // How often to write VTU output (every N time steps)
   const std::string out_freq_str = getParameter("output_freq");
   const unsigned int output_freq = out_freq_str.empty() ? 10
@@ -1237,7 +1279,9 @@ void CFD_LifeX::solve() {
             << "        dt      = " << m_dt << " s" << std::endl
             << "        t_ramp  = " << m_t_ramp << " s" << std::endl
             << "        t_end   = " << t_end << " s" << std::endl
-            << "        steps   = " << static_cast<unsigned int>(t_end / m_dt) << std::endl;
+            << "        steps   = " << static_cast<unsigned int>(t_end / m_dt) << std::endl
+            << "        fd_eps  = " << m_fd_eps << std::endl
+            << "        ls_eta  = " << ls_eta << std::endl;
 
   dealii::SparseDirectUMFPACK direct_solver;
 
@@ -1285,6 +1329,8 @@ void CFD_LifeX::solve() {
     std::cout << "[LifeX]   Initial residual |R₀| = " << residual_norm << std::endl;
 
     bool time_step_converged = false;
+    bool force_time_step_retry = false;
+    unsigned int consecutive_growth = 0;
 
     for (unsigned int iteration = 0; iteration < m_max_newton_iterations; ++iteration) {
 
@@ -1297,6 +1343,38 @@ void CFD_LifeX::solve() {
 
       direct_solver.initialize(m_system_matrix);
       direct_solver.solve(m_newton_update);
+
+      // Component-wise trust region on the Newton update.
+      {
+        std::vector<dealii::types::global_dof_index> local_dof_indices(
+            m_fe.dofs_per_cell);
+        const double cap_rho = cap_rho_rel * std::max(m_rho_inf, 1.0e-12);
+        const double cap_mom = cap_mom_rel * std::max(m_rho_inf * m_V_inf, 1.0e-12);
+        const double cap_E = cap_E_rel * std::max(m_rho_inf * m_E_inf, 1.0e-12);
+        const double cap_sa = cap_sa_rel *
+                              std::max(m_rho_inf * std::max(m_nu_tilde_inf, 1.0e-9),
+                                       1.0e-12);
+
+        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+          cell->get_dof_indices(local_dof_indices);
+          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+            const unsigned int comp = m_fe.system_to_component_index(i).first;
+            const auto idx = local_dof_indices[i];
+            double cap = cap_E;
+            if (comp == 0)
+              cap = cap_rho;
+            else if (comp == 1 || comp == 2)
+              cap = cap_mom;
+            else if (comp == 4)
+              cap = cap_sa;
+
+            if (m_newton_update(idx) > cap)
+              m_newton_update(idx) = cap;
+            else if (m_newton_update(idx) < -cap)
+              m_newton_update(idx) = -cap;
+          }
+        }
+      }
 
       // Guard: NaN check
       {
@@ -1317,7 +1395,7 @@ void CFD_LifeX::solve() {
       const double update_norm  = m_newton_update.l2_norm();
       const double prev_residual_norm = residual_norm;
 
-      double omega = (iteration < 3) ? 0.3 : (iteration < 8 ? 0.7 : 1.0);
+      double omega = (iteration < 3) ? 0.15 : (iteration < 8 ? 0.35 : 0.7);
 
       dealii::Vector<double> solution_backup = m_solution;
       bool accepted = false;
@@ -1365,8 +1443,8 @@ void CFD_LifeX::solve() {
         assembleResidual();
         residual_norm = m_system_rhs.l2_norm();
 
-        if (residual_norm <= prev_residual_norm) { accepted = true; break; }
-        if (bt == 5) { accepted = (residual_norm < 1.2 * prev_residual_norm); break; }
+        if (residual_norm <= ls_eta * prev_residual_norm) { accepted = true; break; }
+        if (bt == 5) { accepted = (residual_norm <= prev_residual_norm); break; }
         omega *= 0.5;
       }
 
@@ -1377,6 +1455,20 @@ void CFD_LifeX::solve() {
       }
 
       const double relative_residual = residual_norm / std::max(initial_residual_norm, 1.0e-30);
+
+      if (residual_norm > growth_trigger * prev_residual_norm)
+        ++consecutive_growth;
+      else
+        consecutive_growth = 0;
+
+      if (consecutive_growth >= growth_limit) {
+        std::cerr << "[LifeX]   Residual growth detected for "
+                  << consecutive_growth
+                  << " consecutive Newton iterations."
+                  << " Forcing time-step retry with smaller dt." << std::endl;
+        force_time_step_retry = true;
+        break;
+      }
 
       std::cout << "[LifeX]   Newton " << (iteration + 1)
                 << ": |R| = " << residual_norm
@@ -1393,6 +1485,9 @@ void CFD_LifeX::solve() {
 
       m_assembled = true;
     }
+
+    if (force_time_step_retry)
+      time_step_converged = false;
 
     if (!time_step_converged) {
       std::cerr << "[LifeX]   WARNING: Newton did NOT converge at time step "

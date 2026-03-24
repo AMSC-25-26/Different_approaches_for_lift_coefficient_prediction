@@ -65,7 +65,7 @@ int main(int argc, char *argv[])
         lifexSolver.setParameter("alpha", "2.0");         // angle of attack [deg]
 
         // Newton solver settings
-        lifexSolver.setParameter("newton_max_iter", "30");
+        lifexSolver.setParameter("newton_max_iter", "5");
         lifexSolver.setParameter("newton_tol",      "1e-6");
 
         // Run the full pipeline: assemble → assembleLinearized → solve → output
