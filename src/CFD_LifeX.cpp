@@ -1,8 +1,51 @@
+// ===================================================================
+// MODIFICHE UNSTEADY – variabili membro da aggiungere a CFD_LifeX.hpp
+// ===================================================================
+//
+//  // --- Time-stepping (unsteady ramp approach) ---
+//  double m_dt          = 0.01;   // physical time step [s]
+//  double m_t_ramp      = 10.0;   // ramp duration [s]
+//  double m_t_end       = 10.0;   // total simulation time [s] (>= m_t_ramp)
+//  double m_ramp_factor = 1.0;    // current ramp scale factor ∈ [0,1]
+//  bool   m_unsteady_mode = false; // unused flag (kept for compatibility)
+//  dealii::Vector<double> m_solution_old; // U^n  (previous time step)
+//
+//  NOTE: m_cfl_pseudo can be removed from .hpp if it was only used in
+//        the old pseudo-time Newton loop (now replaced by physical Δt).
+// ===================================================================
+
 #include "CFD_LifeX.hpp"
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+
+// =================================================================
+// MODIFICATIONS FOR UNSTEADY RAMP APPROACH
+// =================================================================
+// The following members must be added to CFD_LifeX.hpp:
+//
+// --- In the private section ---
+//
+//   // Unsteady time-stepping
+//   dealii::Vector<double>  m_solution_old;   // u^n  (previous time step)
+//   bool                    m_unsteady_mode;  // true = adds M/Δt terms
+//   double                  m_dt;             // time step [s]
+//   double                  m_t_ramp;         // ramp duration [s]
+//   double                  m_t_end;          // total simulation time [s]
+//   double                  m_ramp_factor;    // current ramp value ∈ [0,1]
+//
+// --- In the public section ---
+//
+//   void solveUnsteady(const std::string &outputDir);
+//
+// --- Setters (optional but recommended) ---
+//
+//   void setTimeStep   (double dt)     { m_dt     = dt;     }
+//   void setRampTime   (double t_ramp) { m_t_ramp = t_ramp; }
+//   void setEndTime    (double t_end)  { m_t_end  = t_end;  }
+//
+// =================================================================
 
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/fe/fe_values.h>
@@ -44,7 +87,14 @@ CFD_LifeX::CFD_LifeX()
       m_fe(dealii::FE_Q<2>(1),
            5) // 5 components: [rho, rho*u, rho*v, rho*E, rho*nu_tilde]
       ,
-      m_dof_handler(m_triangulation) {}
+      m_dof_handler(m_triangulation),
+      // --- Unsteady / ramp defaults ---
+      m_unsteady_mode(false),
+      m_dt(0.01),        // 10 ms time step
+      m_t_ramp(10.0),    // 10-second smooth ramp
+      m_t_end(10.0),     // simulate until ramp completes (extend if needed)
+      m_ramp_factor(1.0) // 1.0 = full freestream (steady default)
+{}
 
 // -----------------------------------------------------------------
 // Pipeline stages
@@ -130,16 +180,19 @@ void CFD_LifeX::assemble() {
 // -----------------------------------------------------------------
 
 void CFD_LifeX::initializeSolutionToFreestream() {
-  std::cout << "[LifeX] Initializing solution to freestream state..."
-            << std::endl;
+  std::cout << "[LifeX] Initializing solution to zero-velocity state "
+               "(ramp start)..." << std::endl;
 
-  // Freestream conservative state
+  // Initialize at rest: zero velocity, freestream thermodynamic pressure/density.
+  // The ramp in solve() will smoothly bring the far-field BC from 0 to V_inf.
+  // rhoE_0 = p_inf / (gamma-1)  (pure thermal energy, no kinetic term)
+  const double rhoE_zero = m_p_inf / (gamma_gas - 1.0);
   const double U_inf[5] = {
-      m_rho_inf,                         // ρ
-      m_rho_inf * m_u_inf,               // ρu
-      m_rho_inf * m_v_inf,               // ρv
-      m_rho_inf * m_E_inf,               // ρE
-      m_rho_inf * m_nu_tilde_inf         // ρν̃
+      m_rho_inf,               // ρ     (freestream density)
+      0.0,                     // ρu    (zero x-momentum)
+      0.0,                     // ρv    (zero y-momentum)
+      rhoE_zero,               // ρE    (thermal energy only)
+      m_rho_inf * m_nu_tilde_inf  // ρν̃ (SA variable at freestream level)
   };
 
   // Loop over all DoFs and set each component to its freestream value
@@ -211,6 +264,10 @@ void CFD_LifeX::assembleResidual() {
   std::vector<std::vector<dealii::Tensor<1, 2>>> face_solution_gradients(
       n_face_q_points, std::vector<dealii::Tensor<1, 2>>(5));
 
+  // Old solution values at quadrature points (for the mass term)
+  std::vector<dealii::Vector<double>> old_solution_values(
+      n_q_points, dealii::Vector<double>(5));
+
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     fe_values.reinit(cell);
     cell_rhs = 0;
@@ -218,6 +275,9 @@ void CFD_LifeX::assembleResidual() {
     // Extract current solution at quadrature points
     fe_values.get_function_values(m_solution, present_solution_values);
     fe_values.get_function_gradients(m_solution, present_solution_gradients);
+
+    // Extract old solution at quadrature points (for implicit Euler mass term)
+    fe_values.get_function_values(m_solution_old, old_solution_values);
 
     // Loop over quadrature points: compute Euler + viscous + SA fluxes
     for (unsigned int q = 0; q < n_q_points; ++q) {
@@ -237,6 +297,21 @@ void CFD_LifeX::assembleResidual() {
           (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v)),
           1.0e-6 * m_p_inf);
 
+      const double JxW = fe_values.JxW(q);
+
+      // ------------------------------------------------------------------
+      // Implicit Euler mass term:  ∫ φ_i · (U^{n+1} - U^n) / Δt  dΩ
+      // This contributes +φ_i · (U_current - U_old) / dt to the residual.
+      // ------------------------------------------------------------------
+      if (m_dt > 0.0) {
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          const unsigned int c = m_fe.system_to_component_index(i).first;
+          const double delta_U = present_solution_values[q](c)
+                                 - old_solution_values[q](c);
+          cell_rhs(i) += fe_values.shape_value(i, q) * delta_U / m_dt * JxW;
+        }
+      }
+
       // Convective (Euler) flux in x-direction:  F_x
       const double flux_x[4] = {rho_u, rho_u * u + p, rho_v * u,
                                 u * (rho_E + p)};
@@ -244,8 +319,6 @@ void CFD_LifeX::assembleResidual() {
       // Convective (Euler) flux in y-direction:  F_y
       const double flux_y[4] = {rho_v, rho_u * v, rho_v * v + p,
                                 v * (rho_E + p)};
-
-      const double JxW = fe_values.JxW(q);
 
       // Loop over local DoFs: weak form  ∫ ∇φ_i · F  dΩ
       for (unsigned int i = 0; i < dofs_per_cell; ++i) {
@@ -523,12 +596,18 @@ void CFD_LifeX::assembleResidual() {
             const double nx = fe_face_values.normal_vector(q)[0];
             const double ny = fe_face_values.normal_vector(q)[1];
 
-            // External (freestream) state
-            const double U_ext[4] = {m_rho_inf, m_rho_inf * m_u_inf,
-                                     m_rho_inf * m_v_inf,
-                                     m_rho_inf * m_E_inf};
+            // External (freestream) state – velocity scaled by ramp factor.
+            // Thermodynamic state (rho, p, E_thermal) is held constant;
+            // only the kinetic part of E is ramped with the velocity.
+            const double u_ext = m_ramp_factor * m_u_inf;
+            const double v_ext = m_ramp_factor * m_v_inf;
+            const double E_ext = m_p_inf / ((gamma_gas - 1.0) * m_rho_inf)
+                                 + 0.5 * (u_ext * u_ext + v_ext * v_ext);
+            const double U_ext[4] = {m_rho_inf, m_rho_inf * u_ext,
+                                     m_rho_inf * v_ext,
+                                     m_rho_inf * E_ext};
             const double p_ext = m_p_inf;
-            const double Vn_ext = m_u_inf * nx + m_v_inf * ny;
+            const double Vn_ext = u_ext * nx + v_ext * ny;
 
             // Internal state
             const double rho_int = face_solution_values[q](0);
@@ -574,8 +653,8 @@ void CFD_LifeX::assembleResidual() {
 
             const double face_JxW = fe_face_values.JxW(q);
 
-            // SA far-field flux
-            const double nt_ext = std::max(m_nu_tilde_inf, 0.0);
+            // SA far-field flux (ν̃_ext also ramped with velocity)
+            const double nt_ext = std::max(m_ramp_factor * m_nu_tilde_inf, 0.0);
             const double nt_int = std::max(face_solution_values[q](4) /
                                   std::max(rho_int, 1.0e-12), 0.0);
             const double F_nt_ext = nt_ext * Vn_ext;
@@ -936,13 +1015,8 @@ void CFD_LifeX::assembleLinearized() {
                       const double diffc = (nu_kin + nt_val) / sigma_sa;
                       val += diffc * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
                   }
-                  // Pseudo-time stepping: add M/Δτ diagonal damping for robustness
-                  // Δτ = CFL * h / (|V| + a), CFL ramped by Newton solver
-                  const double V_local = std::sqrt(V2);
-                  const double a_local = std::sqrt(std::max(gamma_gas * p / rho_s, 1.0e-12));
-                  const double h_loc = cell->diameter();
-                  const double dt_pseudo = m_cfl_pseudo * h_loc / (V_local + a_local + 1.0e-12);
-                  val += (rho_s / dt_pseudo) * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
+                  // Physical time stepping: add M/Δt diagonal mass term (implicit Euler)
+                  val += (1.0 / m_dt) * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
               }
               
               cell_matrix(i, j) += val * JxW;
@@ -1051,9 +1125,15 @@ void CFD_LifeX::assembleLinearized() {
               std::max(U_int(4), 0.0) * Vn_in
             };
 
-            const double U_ext[5] = { m_rho_inf, m_rho_inf * m_u_inf, m_rho_inf * m_v_inf, m_rho_inf * m_E_inf, std::max(m_rho_inf * m_nu_tilde_inf, 0.0) };
-            const double Vn_ext = m_u_inf * n[0] + m_v_inf * n[1];
-            const double H_ext = (m_E_inf + m_p_inf / m_rho_inf);
+            // Apply ramp factor to velocity components of the far-field state
+            const double u_ext_r = m_ramp_factor * m_u_inf;
+            const double v_ext_r = m_ramp_factor * m_v_inf;
+            const double E_ext_r = m_p_inf / ((gamma_gas - 1.0) * m_rho_inf)
+                                   + 0.5 * (u_ext_r * u_ext_r + v_ext_r * v_ext_r);
+            const double U_ext[5] = { m_rho_inf, m_rho_inf * u_ext_r, m_rho_inf * v_ext_r,
+                                      m_rho_inf * E_ext_r, std::max(m_rho_inf * m_nu_tilde_inf, 0.0) };
+            const double Vn_ext = u_ext_r * n[0] + v_ext_r * n[1];
+            const double H_ext = (E_ext_r + m_p_inf / m_rho_inf);
             const double a_ext = std::sqrt(gamma_gas * m_p_inf / m_rho_inf);
             const double lambda_ext = std::abs(Vn_ext) + a_ext;
 
@@ -1126,172 +1206,294 @@ void CFD_LifeX::solve() {
         "[LifeX] System not assembled. Call assemble() first.");
   }
 
-  std::cout << "[LifeX] Starting Newton iteration (max "
-            << m_max_newton_iterations << " iterations, tol "
-            << m_newton_tolerance << ")..." << std::endl;
+  // ------------------------------------------------------------------
+  // Time-stepping parameters (can be overridden via parameters)
+  // ------------------------------------------------------------------
+  const std::string dt_str = getParameter("dt");
+  if (!dt_str.empty()) m_dt = std::stod(dt_str);
 
-  // Read optional parameters
+  const std::string t_ramp_str = getParameter("t_ramp");
+  if (!t_ramp_str.empty()) m_t_ramp = std::stod(t_ramp_str);
+
+  const std::string t_end_str = getParameter("t_end");
+  // If t_end not set, simulate until ramp is done + a small steady tail
+  const double t_end = t_end_str.empty() ? m_t_ramp : std::stod(t_end_str);
+
   const std::string max_iter_str = getParameter("newton_max_iter");
   if (!max_iter_str.empty())
-    m_max_newton_iterations =
-        static_cast<unsigned int>(std::stoi(max_iter_str));
+    m_max_newton_iterations = static_cast<unsigned int>(std::stoi(max_iter_str));
 
   const std::string tol_str = getParameter("newton_tol");
-  if (!tol_str.empty())
-    m_newton_tolerance = std::stod(tol_str);
+  if (!tol_str.empty()) m_newton_tolerance = std::stod(tol_str);
 
-  // Initial residual norm (already assembled)
-  double residual_norm = m_system_rhs.l2_norm();
-  const double initial_residual_norm = residual_norm;
+  // How often to write VTU output (every N time steps)
+  const std::string out_freq_str = getParameter("output_freq");
+  const unsigned int output_freq = out_freq_str.empty() ? 10
+                                   : static_cast<unsigned int>(std::stoi(out_freq_str));
 
-  std::cout << "[LifeX] Initial residual L2 norm: " << residual_norm
-            << std::endl;
+  const std::string outputDir = getParameter("output_dir").empty()
+                                ? "output" : getParameter("output_dir");
+
+  if (!std::filesystem::exists(outputDir))
+    std::filesystem::create_directories(outputDir);
+
+  std::cout << "[LifeX] Starting unsteady simulation:" << std::endl
+            << "        dt      = " << m_dt << " s" << std::endl
+            << "        t_ramp  = " << m_t_ramp << " s" << std::endl
+            << "        t_end   = " << t_end << " s" << std::endl
+            << "        steps   = " << static_cast<unsigned int>(t_end / m_dt) << std::endl;
 
   dealii::SparseDirectUMFPACK direct_solver;
 
-  for (unsigned int iteration = 0; iteration < m_max_newton_iterations;
-       ++iteration) {
-    // Ramp pseudo-time CFL: start with strong damping, increase as solution matures
-    m_cfl_pseudo = std::min(0.5 * (1.0 + iteration), 10.0);
-    m_cfl_pseudo = std::min(m_cfl_pseudo, 1000.0); // cap CFL
+  unsigned int time_step = 0;
+  double current_time = 0.0;
 
-    // 1. Assemble Jacobian  J = ∂R/∂U  (includes pseudo-time damping)
-    assembleLinearized();
+  // Allocate old-solution vector (used in assembleResidual for the mass term)
+  m_solution_old.reinit(m_dof_handler.n_dofs());
 
-    // 2. Solve  J · δU = -R
-    m_newton_update = m_system_rhs;
-    m_newton_update *= -1.0;
+  while (current_time < t_end - 1.0e-12 * m_dt) {
+    current_time += m_dt;
+    ++time_step;
 
-    direct_solver.initialize(m_system_matrix);
-    direct_solver.solve(m_newton_update);
-
-    // Guard: check for NaN in Newton update
-    {
-      bool has_nan = false;
-      for (unsigned int i = 0; i < m_newton_update.size(); ++i) {
-        if (!std::isfinite(m_newton_update(i))) { has_nan = true; break; }
-      }
-      if (has_nan) {
-        std::cerr << "[LifeX] WARNING: NaN detected in Newton update at iteration "
-                  << (iteration + 1) << ". Skipping update." << std::endl;
-        assembleResidual();
-        continue;
-      }
+    // ------------------------------------------------------------------
+    // Update ramp factor: smooth C1 ramp  f(t) = 3s² − 2s³,  s = t/t_ramp
+    // This is the smoothstep function: zero derivative at both endpoints.
+    // ------------------------------------------------------------------
+    if (m_t_ramp > 0.0 && current_time < m_t_ramp) {
+      const double s = current_time / m_t_ramp;
+      m_ramp_factor = s * s * (3.0 - 2.0 * s);   // smoothstep
+    } else {
+      m_ramp_factor = 1.0;
     }
 
-    // 3. Backtracking line search
-    const double update_norm = m_newton_update.l2_norm();
-    const double solution_norm = m_solution.l2_norm();
-    const double prev_residual_norm = residual_norm;
+    std::cout << "\n[LifeX] ── Time step " << time_step
+              << "  t = " << current_time << " s"
+              << "  ramp = " << m_ramp_factor << std::endl;
 
-    // Initial omega based on iteration stage
-    double omega = 0.1;
-    if (iteration > 5) omega = 0.5;
-    if (iteration > 10) omega = 1.0;
-    omega = std::max(omega, 0.001);
+    // Save U^n as the previous solution for the mass term
+    m_solution_old = m_solution;
 
-    // Save current solution for backtracking
-    dealii::Vector<double> solution_backup = m_solution;
+    // ------------------------------------------------------------------
+    // Newton loop at this time step
+    // ------------------------------------------------------------------
+    // Re-assemble the residual with the updated ramp_factor and U^n
+    assembleResidual();
+    m_assembled = true;
 
-    bool accepted = false;
-    for (int bt = 0; bt < 6; ++bt) {
-      m_solution = solution_backup;
-      m_solution.add(omega, m_newton_update);
+    double residual_norm = m_system_rhs.l2_norm();
+    const double initial_residual_norm = residual_norm;
 
-      // Clamp solution to physical realizability
+    std::cout << "[LifeX]   Initial residual |R₀| = " << residual_norm << std::endl;
+
+    bool time_step_converged = false;
+
+    for (unsigned int iteration = 0; iteration < m_max_newton_iterations; ++iteration) {
+
+      // 1. Assemble Jacobian J = ∂R/∂U (includes M/Δt term)
+      assembleLinearized();
+
+      // 2. Solve  J · δU = -R
+      m_newton_update = m_system_rhs;
+      m_newton_update *= -1.0;
+
+      direct_solver.initialize(m_system_matrix);
+      direct_solver.solve(m_newton_update);
+
+      // Guard: NaN check
       {
-        std::vector<dealii::types::global_dof_index> local_dof_indices(
-            m_fe.dofs_per_cell);
-        const double rho_min = 1.0e-3 * m_rho_inf;
-        const double p_min   = 1.0e-3 * m_p_inf;
-        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-          cell->get_dof_indices(local_dof_indices);
-          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
-            const unsigned int comp = m_fe.system_to_component_index(i).first;
-            const auto idx = local_dof_indices[i];
-            if (comp == 0 && m_solution(idx) < rho_min)
-              m_solution(idx) = rho_min;
-            else if (comp == 4 && m_solution(idx) < 0.0)
-              m_solution(idx) = 0.0;
-          }
-          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
-            const unsigned int comp = m_fe.system_to_component_index(i).first;
-            if (comp == 3) {
-              const unsigned int vert = m_fe.system_to_component_index(i).second;
-              double rho_v_node = rho_min, ru_node = 0.0, rv_node = 0.0;
-              for (unsigned int j = 0; j < m_fe.dofs_per_cell; ++j) {
-                if (m_fe.system_to_component_index(j).second == vert) {
-                  const unsigned int cj = m_fe.system_to_component_index(j).first;
-                  if (cj == 0) rho_v_node = m_solution(local_dof_indices[j]);
-                  else if (cj == 1) ru_node = m_solution(local_dof_indices[j]);
-                  else if (cj == 2) rv_node = m_solution(local_dof_indices[j]);
-                }
-              }
-              const double ke = 0.5 * (ru_node * ru_node + rv_node * rv_node) / std::max(rho_v_node, rho_min);
-              const double rhoE_min = ke + p_min / (gamma_gas - 1.0);
+        bool has_nan = false;
+        for (unsigned int i = 0; i < m_newton_update.size(); ++i) {
+          if (!std::isfinite(m_newton_update(i))) { has_nan = true; break; }
+        }
+        if (has_nan) {
+          std::cerr << "[LifeX]   WARNING: NaN in Newton update at step "
+                    << time_step << " iteration " << (iteration + 1)
+                    << ". Skipping." << std::endl;
+          assembleResidual();
+          continue;
+        }
+      }
+
+      // 3. Backtracking line search
+      const double update_norm  = m_newton_update.l2_norm();
+      const double prev_residual_norm = residual_norm;
+
+      double omega = (iteration < 3) ? 0.3 : (iteration < 8 ? 0.7 : 1.0);
+
+      dealii::Vector<double> solution_backup = m_solution;
+      bool accepted = false;
+
+      for (int bt = 0; bt < 6; ++bt) {
+        m_solution = solution_backup;
+        m_solution.add(omega, m_newton_update);
+
+        // Clamp to physical realizability
+        {
+          std::vector<dealii::types::global_dof_index> local_dof_indices(m_fe.dofs_per_cell);
+          const double rho_min = 1.0e-3 * m_rho_inf;
+          const double p_min   = 1.0e-3 * m_p_inf;
+          for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+            cell->get_dof_indices(local_dof_indices);
+            for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+              const unsigned int comp = m_fe.system_to_component_index(i).first;
               const auto idx = local_dof_indices[i];
-              if (m_solution(idx) < rhoE_min)
-                m_solution(idx) = rhoE_min;
+              if (comp == 0 && m_solution(idx) < rho_min) m_solution(idx) = rho_min;
+              else if (comp == 4 && m_solution(idx) < 0.0) m_solution(idx) = 0.0;
+            }
+            for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+              const unsigned int comp = m_fe.system_to_component_index(i).first;
+              if (comp == 3) {
+                const unsigned int vert = m_fe.system_to_component_index(i).second;
+                double rho_v_node = rho_min, ru_node = 0.0, rv_node = 0.0;
+                for (unsigned int j = 0; j < m_fe.dofs_per_cell; ++j) {
+                  if (m_fe.system_to_component_index(j).second == vert) {
+                    const unsigned int cj = m_fe.system_to_component_index(j).first;
+                    if (cj == 0) rho_v_node = m_solution(local_dof_indices[j]);
+                    else if (cj == 1) ru_node = m_solution(local_dof_indices[j]);
+                    else if (cj == 2) rv_node = m_solution(local_dof_indices[j]);
+                  }
+                }
+                const double ke = 0.5 * (ru_node * ru_node + rv_node * rv_node) /
+                                  std::max(rho_v_node, rho_min);
+                const double rhoE_min = ke + p_min / (gamma_gas - 1.0);
+                const auto idx = local_dof_indices[i];
+                if (m_solution(idx) < rhoE_min) m_solution(idx) = rhoE_min;
+              }
             }
           }
         }
+
+        assembleResidual();
+        residual_norm = m_system_rhs.l2_norm();
+
+        if (residual_norm <= prev_residual_norm) { accepted = true; break; }
+        if (bt == 5) { accepted = (residual_norm < 1.2 * prev_residual_norm); break; }
+        omega *= 0.5;
       }
 
-      // Evaluate new residual
-      assembleResidual();
-      residual_norm = m_system_rhs.l2_norm();
+      if (!accepted) {
+        residual_norm = prev_residual_norm;
+        m_solution = solution_backup;
+        assembleResidual();
+      }
 
-      if (residual_norm <= 1.0 * prev_residual_norm) {
-        accepted = true;
+      const double relative_residual = residual_norm / std::max(initial_residual_norm, 1.0e-30);
+
+      std::cout << "[LifeX]   Newton " << (iteration + 1)
+                << ": |R| = " << residual_norm
+                << "  |R|/|R₀| = " << relative_residual
+                << "  |δU| = " << update_norm
+                << "  ω = " << omega << std::endl;
+
+      if (relative_residual < m_newton_tolerance) {
+        std::cout << "[LifeX]   Converged in " << (iteration + 1)
+                  << " Newton iterations." << std::endl;
+        time_step_converged = true;
         break;
       }
-      if (bt == 5) {
-        if (residual_norm < 1.2 * prev_residual_norm) { // limit the damage
-           accepted = true;
-        } else {
-           accepted = false;
-        }
-        break;
+
+      m_assembled = true;
+    }
+
+    if (!time_step_converged) {
+      std::cerr << "[LifeX]   WARNING: Newton did NOT converge at time step "
+                << time_step << " (t = " << current_time << " s)." << std::endl;
+    }
+
+    // ------------------------------------------------------------------
+    // Output: write VTU every output_freq steps and at the final step
+    // ------------------------------------------------------------------
+    if (time_step % output_freq == 0 || current_time + m_dt > t_end) {
+      // Write time-series VTU
+      dealii::DataOut<2> data_out;
+      data_out.attach_dof_handler(m_dof_handler);
+
+      std::vector<std::string> solution_names = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu_tilde"};
+      std::vector<dealii::DataComponentInterpretation::DataComponentInterpretation>
+          interpretation(5, dealii::DataComponentInterpretation::component_is_scalar);
+
+      data_out.add_data_vector(m_solution, solution_names,
+                               dealii::DataOut<2>::type_dof_data, interpretation);
+
+      // Derived fields
+      dealii::Vector<double> pressure_v(m_triangulation.n_active_cells());
+      dealii::Vector<double> mach_v(m_triangulation.n_active_cells());
+      dealii::Vector<double> vel_mag_v(m_triangulation.n_active_cells());
+
+      dealii::QGauss<2> q_mid(1);
+      dealii::FEValues<2> fev(m_fe, q_mid, dealii::update_values);
+      std::vector<dealii::Vector<double>> csol(1, dealii::Vector<double>(5));
+      unsigned int cidx = 0;
+      for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+        fev.reinit(cell);
+        fev.get_function_values(m_solution, csol);
+        const double rho_c = std::max(csol[0](0), 1.0e-12);
+        const double uc    = csol[0](1) / rho_c;
+        const double vc    = csol[0](2) / rho_c;
+        const double rhoEc = csol[0](3);
+        const double pc    = (gamma_gas - 1.0) * (rhoEc - 0.5 * rho_c * (uc * uc + vc * vc));
+        const double Vc    = std::sqrt(uc * uc + vc * vc);
+        const double ac    = std::sqrt(gamma_gas * std::max(pc, 1.0e-12) / rho_c);
+        pressure_v(cidx) = pc;
+        vel_mag_v(cidx)  = Vc;
+        mach_v(cidx)     = Vc / std::max(ac, 1.0e-12);
+        ++cidx;
       }
-      // Residual increased: halve omega and retry
-      omega *= 0.5;
+      data_out.add_data_vector(pressure_v, "pressure");
+      data_out.add_data_vector(mach_v,     "Mach");
+      data_out.add_data_vector(vel_mag_v,  "velocity_magnitude");
+
+      data_out.build_patches();
+
+      // Filename: solution_XXXXX.vtu
+      char buf[64];
+      std::snprintf(buf, sizeof(buf), "/solution_%05u.vtu", time_step);
+      const std::string vtu_path = outputDir + buf;
+      std::ofstream vtu_out(vtu_path);
+      data_out.write_vtu(vtu_out);
+      std::cout << "[LifeX]   Written: " << vtu_path << std::endl;
     }
-
-    if (!accepted) {
-      residual_norm = prev_residual_norm;
-      m_solution = solution_backup;
-      assembleResidual();
-      m_cfl_pseudo = std::max(m_cfl_pseudo * 0.5, 0.001);
-    }
-
-    const double relative_residual =
-        residual_norm / std::max(initial_residual_norm, 1.0e-30);
-
-    std::cout << "[LifeX] Newton iteration " << (iteration + 1)
-              << ": |R| = " << residual_norm
-              << ", |R|/|R0| = " << relative_residual
-              << ", |δU| = " << update_norm << ", ω = " << omega
-              << std::endl;
-
-    // 5. Check convergence
-    if (relative_residual < m_newton_tolerance) {
-      std::cout << "[LifeX] Newton converged after " << (iteration + 1)
-                << " iterations." << std::endl;
-      m_solved = true;
-      m_assembled = true; // residual is fresh
-      return;
-    }
-
-    // Keep m_assembled = true for the next assembleLinearized() call
-    m_assembled = true;
   }
 
-  // Did not converge but still mark as solved with warning
-  std::cerr << "[LifeX] WARNING: Newton did NOT converge after "
-            << m_max_newton_iterations << " iterations. |R| = " << residual_norm
+  m_solved   = true;
+  m_assembled = true;
+  std::cout << "\n[LifeX] Unsteady simulation complete. "
+            << time_step << " time steps, t_final = " << current_time << " s." << std::endl;
+}
+
+// -----------------------------------------------------------------
+// Initialize solution to quiescent (zero-velocity) state
+// Used as the t=0 initial condition for the unsteady ramp approach.
+// Thermodynamic state is kept at freestream to avoid near-vacuum issues.
+// -----------------------------------------------------------------
+
+void CFD_LifeX::initializeSolutionToZero() {
+  std::cout << "[LifeX] Initializing solution to quiescent state (u=v=0)..."
             << std::endl;
-  m_solved = true;
-  std::cout << "[LifeX] Solver finished (non-converged)." << std::endl;
+
+  // Zero-velocity freestream: keep ρ and p, set u=v=0
+  const double E0 = m_p_inf / ((gamma_gas - 1.0) * m_rho_inf); // kinetic = 0
+  const double U0[5] = {
+      m_rho_inf,            // ρ
+      0.0,                  // ρu = 0
+      0.0,                  // ρv = 0
+      m_rho_inf * E0,       // ρE  (only internal energy)
+      m_rho_inf * m_nu_tilde_inf  // ρν̃
+  };
+
+  std::vector<dealii::types::global_dof_index> local_dof_indices(
+      m_fe.dofs_per_cell);
+
+  for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+    cell->get_dof_indices(local_dof_indices);
+    for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+      const unsigned int comp = m_fe.system_to_component_index(i).first;
+      m_solution(local_dof_indices[i]) = U0[comp];
+    }
+  }
+
+  std::cout << "[LifeX] Quiescent initialization done. L2 norm = "
+            << m_solution.l2_norm() << std::endl;
 }
 
 // -----------------------------------------------------------------
