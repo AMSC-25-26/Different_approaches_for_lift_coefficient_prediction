@@ -3,3 +3,6 @@ build/
 *.o
 live_output.log
 build_output.log
+cfd_build.o*
+build_live_*.log
+run_live_*.log
