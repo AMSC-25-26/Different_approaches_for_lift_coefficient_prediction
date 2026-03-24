@@ -1283,8 +1283,6 @@ void CFD_LifeX::solve() {
             << "        fd_eps  = " << m_fd_eps << std::endl
             << "        ls_eta  = " << ls_eta << std::endl;
 
-  dealii::SparseDirectUMFPACK direct_solver;
-
   unsigned int time_step = 0;
   double current_time = 0.0;
   unsigned int retry_count = 0;
@@ -1323,26 +1321,83 @@ void CFD_LifeX::solve() {
     assembleResidual();
     m_assembled = true;
 
+    bool time_step_converged = false;
+    bool force_time_step_retry = false;
+    unsigned int consecutive_growth = 0;
+    unsigned int consecutive_stagnation = 0;
+
     double residual_norm = m_system_rhs.l2_norm();
+    if (!std::isfinite(residual_norm)) {
+      std::cerr << "[LifeX]   WARNING: non-finite initial residual. "
+                << "Forcing time-step retry with smaller dt." << std::endl;
+      force_time_step_retry = true;
+      residual_norm = std::numeric_limits<double>::max();
+    }
     const double initial_residual_norm = residual_norm;
 
     std::cout << "[LifeX]   Initial residual |R₀| = " << residual_norm << std::endl;
 
-    bool time_step_converged = false;
-    bool force_time_step_retry = false;
-    unsigned int consecutive_growth = 0;
-
     for (unsigned int iteration = 0; iteration < m_max_newton_iterations; ++iteration) {
+
+      // Guard against corrupted state before assembling a new Jacobian.
+      {
+        bool invalid_solution = false;
+        for (unsigned int i = 0; i < m_solution.size(); ++i) {
+          if (!std::isfinite(m_solution(i))) {
+            invalid_solution = true;
+            break;
+          }
+        }
+        if (invalid_solution) {
+          std::cerr << "[LifeX]   WARNING: non-finite state detected before Jacobian assembly"
+                    << " at step " << time_step << " iteration " << (iteration + 1)
+                    << ". Forcing time-step retry." << std::endl;
+          force_time_step_retry = true;
+          break;
+        }
+      }
 
       // 1. Assemble Jacobian J = ∂R/∂U (includes M/Δt term)
       assembleLinearized();
+
+      // Jacobian sanity check: avoid calling direct solver on invalid matrix.
+      {
+        bool invalid_matrix = false;
+        for (unsigned int row = 0; row < m_system_matrix.m() && !invalid_matrix; ++row) {
+          for (dealii::SparseMatrix<double>::const_iterator it = m_system_matrix.begin(row);
+               it != m_system_matrix.end(row); ++it) {
+            const double val = it->value();
+            if (!std::isfinite(val) || std::abs(val) > 1.0e30) {
+              invalid_matrix = true;
+              break;
+            }
+          }
+        }
+
+        if (invalid_matrix) {
+          std::cerr << "[LifeX]   WARNING: invalid Jacobian entries detected at step "
+                    << time_step << " iteration " << (iteration + 1)
+                    << ". Forcing time-step retry." << std::endl;
+          force_time_step_retry = true;
+          break;
+        }
+      }
 
       // 2. Solve  J · δU = -R
       m_newton_update = m_system_rhs;
       m_newton_update *= -1.0;
 
-      direct_solver.initialize(m_system_matrix);
-      direct_solver.solve(m_newton_update);
+      try {
+        dealii::SparseDirectUMFPACK direct_solver;
+        direct_solver.initialize(m_system_matrix);
+        direct_solver.solve(m_newton_update);
+      } catch (const std::exception &e) {
+        std::cerr << "[LifeX]   WARNING: linear solve failed at step "
+                  << time_step << " iteration " << (iteration + 1)
+                  << ": " << e.what() << std::endl;
+        force_time_step_retry = true;
+        break;
+      }
 
       // Component-wise trust region on the Newton update.
       {
@@ -1443,10 +1498,22 @@ void CFD_LifeX::solve() {
         assembleResidual();
         residual_norm = m_system_rhs.l2_norm();
 
+        if (!std::isfinite(residual_norm)) {
+          std::cerr << "[LifeX]   WARNING: non-finite residual after update at step "
+                    << time_step << " iteration " << (iteration + 1)
+                    << ". Forcing time-step retry." << std::endl;
+          force_time_step_retry = true;
+          accepted = false;
+          break;
+        }
+
         if (residual_norm <= ls_eta * prev_residual_norm) { accepted = true; break; }
         if (bt == 5) { accepted = (residual_norm <= prev_residual_norm); break; }
         omega *= 0.5;
       }
+
+      if (force_time_step_retry)
+        break;
 
       if (!accepted) {
         residual_norm = prev_residual_norm;
@@ -1461,9 +1528,26 @@ void CFD_LifeX::solve() {
       else
         consecutive_growth = 0;
 
+      // Plateau detector: if residual changes less than 0.1% repeatedly,
+      // retry with smaller dt instead of burning all Newton iterations.
+      if (std::abs(residual_norm - prev_residual_norm) <=
+          1.0e-3 * std::max(prev_residual_norm, 1.0e-30))
+        ++consecutive_stagnation;
+      else
+        consecutive_stagnation = 0;
+
       if (consecutive_growth >= growth_limit) {
         std::cerr << "[LifeX]   Residual growth detected for "
                   << consecutive_growth
+                  << " consecutive Newton iterations."
+                  << " Forcing time-step retry with smaller dt." << std::endl;
+        force_time_step_retry = true;
+        break;
+      }
+
+      if (consecutive_stagnation >= 2) {
+        std::cerr << "[LifeX]   Residual plateau detected for "
+                  << consecutive_stagnation
                   << " consecutive Newton iterations."
                   << " Forcing time-step retry with smaller dt." << std::endl;
         force_time_step_retry = true;
@@ -1495,6 +1579,7 @@ void CFD_LifeX::solve() {
 
       // Roll back and retry this physical time step with a smaller dt.
       m_solution = m_solution_old;
+      assembleResidual();
       current_time -= m_dt;
       --time_step;
 

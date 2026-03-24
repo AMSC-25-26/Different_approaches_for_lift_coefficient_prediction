@@ -2,7 +2,7 @@
 #PBS -N cfd_run
 #PBS -q cpu
 #PBS -l select=1:ncpus=28:mem=128gb
-#PBS -l walltime=04:00:00
+#PBS -l walltime=72:00:00
 #PBS -j oe
 
 WORK_DIR="$PBS_O_WORKDIR"
