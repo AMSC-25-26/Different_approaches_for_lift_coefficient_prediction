@@ -1,0 +1,27 @@
+#!/bin/bash
+
+#PBS -N cfd_run_mpi
+#PBS -q cpu
+#PBS -l select=1:ncpus=28
+#PBS -l walltime=02:00:00
+#PBS -j oe
+
+set -euo pipefail
+
+cd /work/u10834099/Ice_acceleration_model_on_airplane_wing
+
+if [[ ! -x ./build/example_cfd ]]; then
+  echo "[run] Missing executable ./build/example_cfd"
+  echo "[run] Submit build first: qsub job_cfd_build_fast.pbs"
+  exit 1
+fi
+
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+
+NPROC="${PBS_NCPUS:-28}"
+echo "[run] Running single case with MPI ranks: ${NPROC}"
+make run-mpi NPROC="${NPROC}" > live_output.log 2>&1
+echo "[run] Done. Log: live_output.log"

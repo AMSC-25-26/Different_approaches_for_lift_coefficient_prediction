@@ -8,6 +8,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # deal.II integration
 # ---------------------------------------------------------------
 find_package(deal.II REQUIRED HINTS ${DEAL_II_DIR} $ENV{DEAL_II_DIR})
+
+if (DEFINED DEAL_II_WITH_MPI)
+    message(STATUS "deal.II MPI support: ${DEAL_II_WITH_MPI}")
+endif()
+if (DEFINED DEAL_II_WITH_PETSC)
+    message(STATUS "deal.II PETSc support: ${DEAL_II_WITH_PETSC}")
+endif()
+if (DEFINED DEAL_II_WITH_P4EST)
+    message(STATUS "deal.II p4est support: ${DEAL_II_WITH_P4EST}")
+endif()
+
 deal_ii_initialize_cached_variables()
 
 # ---------------------------------------------------------------
@@ -36,8 +47,15 @@ target_link_libraries(example_cfd PRIVATE cfd_core)
 # Custom target to run the executable with MPI
 # ---------------------------------------------------------------
 add_custom_target(run
-    COMMAND mpirun --allow-run-as-root -np 4 ${CMAKE_BINARY_DIR}/example_cfd
+    COMMAND mpirun -np 4 ${CMAKE_BINARY_DIR}/example_cfd
     DEPENDS example_cfd
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     COMMENT "Running example_cfd in parallel with 4 MPI processes..."
+)
+
+add_custom_target(run_serial
+    COMMAND ${CMAKE_BINARY_DIR}/example_cfd
+    DEPENDS example_cfd
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    COMMENT "Running example_cfd in serial mode..."
 )

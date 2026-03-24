@@ -2,3 +2,4 @@ build/
 .cache/
 *.o
 live_output.log
+build_output.log
