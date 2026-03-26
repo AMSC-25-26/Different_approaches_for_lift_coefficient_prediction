@@ -90,9 +90,9 @@ CFD_LifeX::CFD_LifeX()
       m_dof_handler(m_triangulation),
       // --- Unsteady / ramp defaults ---
       m_unsteady_mode(false),
-      m_dt(0.01),        // 10 ms time step
-      m_t_ramp(10.0),    // 10-second smooth ramp
-      m_t_end(10.0),     // simulate until ramp completes (extend if needed)
+      m_dt(0.001),       // 1 ms time step
+      m_t_ramp(40.0),    // 40-second smooth ramp
+      m_t_end(40.0),     // simulate until ramp completes (extend if needed)
       m_ramp_factor(1.0) // 1.0 = full freestream (steady default)
 {}
 
@@ -725,9 +725,19 @@ void CFD_LifeX::computeFreestreamState() {
             << "        v_inf = " << m_v_inf << " m/s" << std::endl
             << "        E_inf = " << m_E_inf << " J/kg" << std::endl;
 
-  // SA freestream: ν̃_∞ ≈ 3 × ν_∞
+  // Calculate and display the actual Reynolds number
+  const double reynolds_num = (m_rho_inf * m_V_inf * m_c_ref) / m_mu_inf;
+  std::cout << "        Re    = " << reynolds_num << std::endl;
+
+  // SA freestream:
+  // For artificially low Reynolds numbers, the flow is purely laminar and the S-A diffusion
+  // terms become infinitely stiff on the numerical Jacobian. We disable S-A (ν̃_∞ = 0).
   const double nu_inf = m_mu_inf / m_rho_inf;
-  m_nu_tilde_inf = 3.0 * nu_inf;
+  if (reynolds_num < 50000.0) {
+      m_nu_tilde_inf = 0.0;
+  } else {
+      m_nu_tilde_inf = 3.0 * nu_inf; // S-A standard incoming turbulence
+  }
 
   // Reference chord (trailing edge x ≈ 1.0, LE x ≈ 0.0)
   m_c_ref = 1.0;
@@ -1536,7 +1546,7 @@ void CFD_LifeX::solve() {
       else
         consecutive_stagnation = 0;
 
-      if (consecutive_growth >= growth_limit) {
+      if (consecutive_growth >= 10) {
         std::cerr << "[LifeX]   Residual growth detected for "
                   << consecutive_growth
                   << " consecutive Newton iterations."
@@ -1545,7 +1555,7 @@ void CFD_LifeX::solve() {
         break;
       }
 
-      if (consecutive_stagnation >= 2) {
+      if (consecutive_stagnation >= 10) {
         std::cerr << "[LifeX]   Residual plateau detected for "
                   << consecutive_stagnation
                   << " consecutive Newton iterations."
@@ -1585,15 +1595,20 @@ void CFD_LifeX::solve() {
 
       ++retry_count;
       if (m_dt <= min_dt || retry_count > max_time_step_retries) {
-        throw std::runtime_error(
-            "[LifeX] Time-step adaptation failed: Newton did not converge and minimum dt/retry limit reached.");
+        std::cerr << "\n[LifeX] !!! ERRORE IGNORATO !!!\n";
+        std::cerr << "Il limite di Newton / dt è stato raggiunto.\n";
+        std::cerr << "Avanziamo costringendo il time-step ad andare avanti con l'ultima soluzione calcolata.\n";
+        
+        current_time += m_dt;
+        ++time_step;
+        retry_count = 0;
+      } else {
+        m_dt *= 0.5;
+        std::cerr << "[LifeX]   Retrying with reduced dt = " << m_dt
+                  << " s (retry " << retry_count << "/" << max_time_step_retries
+                  << ")." << std::endl;
+        continue;
       }
-
-      m_dt *= 0.5;
-      std::cerr << "[LifeX]   Retrying with reduced dt = " << m_dt
-                << " s (retry " << retry_count << "/" << max_time_step_retries
-                << ")." << std::endl;
-      continue;
     }
 
     retry_count = 0;

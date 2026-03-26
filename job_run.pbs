@@ -2,7 +2,7 @@
 #PBS -N cfd_run
 #PBS -q cpu
 #PBS -l select=1:ncpus=28:mem=128gb
-#PBS -l walltime=72:00:00
+#PBS -l walltime=24:00:00
 #PBS -j oe
 
 WORK_DIR="$PBS_O_WORKDIR"
@@ -22,14 +22,15 @@ rsync -a "${WORK_DIR}/" "${SCRATCH_DIR}/"
 cd "${SCRATCH_DIR}"
 
 export DEAL_II_DIR=/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/dealii/9.5.1
-export OMP_NUM_THREADS=1
-export OPENBLAS_NUM_THREADS=1
-export MKL_NUM_THREADS=1
-export NUMEXPR_NUM_THREADS=1
+export OMP_NUM_THREADS=28
+export OPENBLAS_NUM_THREADS=28
+export MKL_NUM_THREADS=28
+export NUMEXPR_NUM_THREADS=28
 
-echo "[run] Esecuzione MPI su 28 core. Inizio calcolo..." | tee -a "${LIVE_LOG}"
-# Redirigiamo l'output di mpirun direttamente nel log live nella tua directory di lavoro
-mpirun -np 28 ./build/example_cfd >> "${LIVE_LOG}" 2>&1
+echo "[run] Esecuzione multithread su 28 core. Inizio calcolo..." | tee -a "${LIVE_LOG}"
+# Eseguiamo in seriale poiché il codice LifeX deal.II qui fornito non è distribuito via MPI. 
+# In questo modo usiamo OpenBLAS/MKL/OpenMP per parallelizzare su 28 core algebricamente.
+./build/example_cfd >> "${LIVE_LOG}" 2>&1
 
 echo "[run] Simulazione terminata. Sincronizzazione risultati in /work..." | tee -a "${LIVE_LOG}"
 rsync -av output/ "${WORK_DIR}/output/" >> "${LIVE_LOG}" 2>&1

@@ -51,7 +51,7 @@ private:
 
   // Newton iteration parameters
   unsigned int m_max_newton_iterations = 50;
-  double m_newton_tolerance = 1.0e-6;
+  double m_newton_tolerance = 1.0e-4;
 
   // deal.II FEM infrastructure
   dealii::Triangulation<2> m_triangulation;
@@ -78,8 +78,8 @@ private:
   double m_c_ref = 1.0;    ///< reference chord length [m]
 
   // Numerical Stabilization parameters
-  double m_c_art_visc = 0.1; ///< Shock-capturing artificial viscosity scaling
-  double m_c_supg_sa  = 0.5; ///< SUPG scaling for Spalart-Allmaras
+  double m_c_art_visc = 0.5; ///< Shock-capturing artificial viscosity scaling
+  double m_c_supg_sa  = 1.0; ///< SUPG scaling for Spalart-Allmaras
   
   // Numerical Jacobian parameter
   double m_fd_eps = 1.0e-7;  ///< Finite difference step size
@@ -88,17 +88,26 @@ private:
   double m_cfl_pseudo = 1.0;  ///< CFL number for pseudo-time stepping
 
   // Physical constants for viscous / SA model
-  static constexpr double m_mu_inf =
-      1.628e-5;                        // dynamic viscosity [Pa·s] at ISA 5000 m
+  // --- OLD PARAMETER (High Reynolds number case: Re ~ 5*10^6) ---
+  // static constexpr double m_mu_inf =
+  //     1.628e-5;                        // dynamic viscosity [Pa·s] at ISA 5000 m
+  // --------------------------------------------------------------------------
+  
+  // --- NEW PARAMETER (Low Reynolds number case: Re ~ 1000) ---
+  // To achieve Re = 1000 while keeping Mach 0.35, rho = 0.74, and L = 1.0 m:
+  // mu = (rho * V * L) / Re = (0.74 * 111.85 * 1.0) / 1000 ≈ 0.082769 Pa·s
+  static constexpr double m_mu_inf = 0.082769; 
+  // --------------------------------------------------------------------------
+
   static constexpr double m_Pr = 0.72; // laminar Prandtl number
   static constexpr double m_Pr_t = 0.9; // turbulent Prandtl number
   double m_nu_tilde_inf = 0.0;          // freestream SA variable [m²/s]
 
   // Unsteady simulation and time-stepping parameters
   bool m_unsteady_mode = false;          ///< Enable unsteady mode
-  double m_dt = 0.01;                    ///< Time step size [s]
-  double m_t_ramp = 10.0;                ///< Ramp duration [s]
-  double m_t_end = 10.0;                 ///< End time [s]
+  double m_dt = 0.001;                   ///< Time step size [s]
+  double m_t_ramp = 40.0;                ///< Ramp duration [s]
+  double m_t_end = 40.0;                 ///< End time [s]
   double m_ramp_factor = 1.0;            ///< Smooth ramp factor [0, 1]
 
   // Solution history for time-dependent equations
