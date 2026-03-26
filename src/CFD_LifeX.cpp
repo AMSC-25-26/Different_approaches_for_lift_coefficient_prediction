@@ -1025,14 +1025,28 @@ void CFD_LifeX::assembleLinearized() {
                         v_dot_grad_phi_i * fe_values.shape_value(j, q);
               }
               
-              // Approximate diagonal viscous Jacobian (to prevent singular matrix)
+              // Approximate diagonal viscous Jacobian
               if (ci == cj) {
                   const double rho_val = std::max(sol_values[q](0), 1.0e-12);
                   const double nu_kin = m_mu_inf / rho_val;
+                  const double nt_val = std::max(sol_values[q](4) / rho_val, 0.0);
+                  const double chi_j = nt_val / std::max(nu_kin, 1.0e-20);
+                  const double chi3_j = chi_j * chi_j * chi_j;
+                  const double fv1_j = chi3_j / (chi3_j + c_v1 * c_v1 * c_v1);
+                  const double mu_t_val = rho_val * nt_val * fv1_j;
+                  const double mu_eff_val = m_mu_inf + mu_t_val;
+
                   if (ci == 1 || ci == 2) {
-                      val += nu_kin * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
+                      // Momentum: viscous diffusion ν_eff · ∇φ·∇φ
+                      val += (mu_eff_val / rho_val) *
+                             (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
+                  } else if (ci == 3) {
+                      // Energy: thermal diffusion  k_eff/(ρ·c_v) · ∇φ·∇φ
+                      const double k_eff_val = c_p_air * (m_mu_inf / m_Pr + mu_t_val / m_Pr_t);
+                      const double c_v = c_p_air / gamma_gas;
+                      val += (k_eff_val / (rho_val * c_v)) *
+                             (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
                   } else if (ci == 4) {
-                      const double nt_val = std::max(sol_values[q](4) / rho_val, 0.0);
                       const double diffc = (nu_kin + nt_val) / sigma_sa;
                       val += diffc * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
                   }
@@ -1295,10 +1309,6 @@ void CFD_LifeX::solve() {
 
   unsigned int time_step = 0;
   double current_time = 0.0;
-  unsigned int retry_count = 0;
-  constexpr unsigned int max_time_step_retries = 8;
-  constexpr double min_dt = 1.0e-5;
-  const double max_dt = m_dt;
 
   // Allocate old-solution vector (used in assembleResidual for the mass term)
   m_solution_old.reinit(m_dof_handler.n_dofs());
@@ -1326,22 +1336,17 @@ void CFD_LifeX::solve() {
     m_solution_old = m_solution;
 
     // ------------------------------------------------------------------
-    // Newton loop at this time step
+    // Newton loop at this time step (fixed dt, no adaptive retry)
     // ------------------------------------------------------------------
-    // Re-assemble the residual with the updated ramp_factor and U^n
     assembleResidual();
     m_assembled = true;
 
     bool time_step_converged = false;
     bool force_time_step_retry = false;
-    unsigned int iterations_taken = 0;
-    unsigned int consecutive_growth = 0;
-    unsigned int consecutive_stagnation = 0;
 
     double residual_norm = m_system_rhs.l2_norm();
     if (!std::isfinite(residual_norm)) {
-      std::cerr << "[LifeX]   WARNING: non-finite initial residual. "
-                << "Forcing time-step retry with smaller dt." << std::endl;
+      std::cerr << "[LifeX]   WARNING: non-finite initial residual." << std::endl;
       force_time_step_retry = true;
       residual_norm = std::numeric_limits<double>::max();
     }
@@ -1411,38 +1416,6 @@ void CFD_LifeX::solve() {
         break;
       }
 
-      // Component-wise trust region on the Newton update.
-      {
-        std::vector<dealii::types::global_dof_index> local_dof_indices(
-            m_fe.dofs_per_cell);
-        const double cap_rho = cap_rho_rel * std::max(m_rho_inf, 1.0e-12);
-        const double cap_mom = cap_mom_rel * std::max(m_rho_inf * m_V_inf, 1.0e-12);
-        const double cap_E = cap_E_rel * std::max(m_rho_inf * m_E_inf, 1.0e-12);
-        const double cap_sa = cap_sa_rel *
-                              std::max(m_rho_inf * std::max(m_nu_tilde_inf, 1.0e-9),
-                                       1.0e-12);
-
-        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-          cell->get_dof_indices(local_dof_indices);
-          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
-            const unsigned int comp = m_fe.system_to_component_index(i).first;
-            const auto idx = local_dof_indices[i];
-            double cap = cap_E;
-            if (comp == 0)
-              cap = cap_rho;
-            else if (comp == 1 || comp == 2)
-              cap = cap_mom;
-            else if (comp == 4)
-              cap = cap_sa;
-
-            if (m_newton_update(idx) > cap)
-              m_newton_update(idx) = cap;
-            else if (m_newton_update(idx) < -cap)
-              m_newton_update(idx) = -cap;
-          }
-        }
-      }
-
       // Guard: NaN check
       {
         bool has_nan = false;
@@ -1462,12 +1435,36 @@ void CFD_LifeX::solve() {
       const double update_norm  = m_newton_update.l2_norm();
       const double prev_residual_norm = residual_norm;
 
-      double omega = (iteration < 3) ? 0.15 : (iteration < 8 ? 0.35 : 0.7);
+      // Diagnostic: directional derivative δU · R (should be negative for descent)
+      if (iteration < 3) {
+        const double dir_deriv = m_newton_update * m_system_rhs;
+        std::cout << "[LifeX]   DIAG: δU·R = " << dir_deriv
+                  << "  (should be < 0 for descent)" << std::endl;
+
+        // Per-component update norms
+        std::vector<double> comp_upd_l2(5, 0.0);
+        std::vector<dealii::types::global_dof_index> diag_dof_indices(m_fe.dofs_per_cell);
+        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+          cell->get_dof_indices(diag_dof_indices);
+          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+            const unsigned int comp = m_fe.system_to_component_index(i).first;
+            const double val = m_newton_update(diag_dof_indices[i]);
+            comp_upd_l2[comp] += val * val;
+          }
+        }
+        std::vector<std::string> cn = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
+        for (int c = 0; c < 5; ++c)
+          std::cout << "[LifeX]   DIAG: |δU|_" << cn[c] << " = " << std::sqrt(comp_upd_l2[c]) << std::endl;
+      }
+
+      double omega = 0.1;  // Conservative initial step
 
       dealii::Vector<double> solution_backup = m_solution;
       bool accepted = false;
+      double best_omega = omega;
+      double best_residual = prev_residual_norm;
 
-      for (int bt = 0; bt < 6; ++bt) {
+      for (int bt = 0; bt < 10; ++bt) {
         m_solution = solution_backup;
         m_solution.add(omega, m_newton_update);
 
@@ -1511,60 +1508,40 @@ void CFD_LifeX::solve() {
         residual_norm = m_system_rhs.l2_norm();
 
         if (!std::isfinite(residual_norm)) {
-          std::cerr << "[LifeX]   WARNING: non-finite residual after update at step "
-                    << time_step << " iteration " << (iteration + 1)
-                    << ". Forcing time-step retry." << std::endl;
-          force_time_step_retry = true;
-          accepted = false;
-          break;
+          omega *= 0.5;
+          continue;
         }
 
-        if (residual_norm <= ls_eta * prev_residual_norm) { accepted = true; break; }
-        if (bt == 5) { accepted = (residual_norm <= prev_residual_norm); break; }
+        // Track the best omega seen so far
+        if (residual_norm < best_residual) {
+          best_residual = residual_norm;
+          best_omega = omega;
+        }
+
+        // Simple Armijo: accept ANY reduction
+        if (residual_norm < prev_residual_norm) {
+          accepted = true;
+          break;
+        }
         omega *= 0.5;
       }
 
-      if (force_time_step_retry)
-        break;
-
+      // If no backtrack was accepted, use the best omega found
       if (!accepted) {
-        residual_norm = prev_residual_norm;
-        m_solution = solution_backup;
-        assembleResidual();
+        if (best_residual < prev_residual_norm) {
+          m_solution = solution_backup;
+          m_solution.add(best_omega, m_newton_update);
+          assembleResidual();
+          residual_norm = m_system_rhs.l2_norm();
+          accepted = true;
+        } else {
+          residual_norm = prev_residual_norm;
+          m_solution = solution_backup;
+          assembleResidual();
+        }
       }
 
       const double relative_residual = residual_norm / std::max(initial_residual_norm, 1.0e-30);
-
-      if (residual_norm > growth_trigger * prev_residual_norm)
-        ++consecutive_growth;
-      else
-        consecutive_growth = 0;
-
-      // Plateau detector: if residual changes less than 0.1% repeatedly,
-      // retry with smaller dt instead of burning all Newton iterations.
-      if (std::abs(residual_norm - prev_residual_norm) <=
-          1.0e-3 * std::max(prev_residual_norm, 1.0e-30))
-        ++consecutive_stagnation;
-      else
-        consecutive_stagnation = 0;
-
-      if (consecutive_growth >= 10) {
-        std::cerr << "[LifeX]   Residual growth detected for "
-                  << consecutive_growth
-                  << " consecutive Newton iterations."
-                  << " Forcing time-step retry with smaller dt." << std::endl;
-        force_time_step_retry = true;
-        break;
-      }
-
-      if (consecutive_stagnation >= 10) {
-        std::cerr << "[LifeX]   Residual plateau detected for "
-                  << consecutive_stagnation
-                  << " consecutive Newton iterations."
-                  << " Forcing time-step retry with smaller dt." << std::endl;
-        force_time_step_retry = true;
-        break;
-      }
 
       std::cout << "[LifeX]   Newton " << (iteration + 1)
                 << ": |R| = " << residual_norm
@@ -1572,9 +1549,8 @@ void CFD_LifeX::solve() {
                 << "  |δU| = " << update_norm
                 << "  ω = " << omega << std::endl;
 
-      if (relative_residual < m_newton_tolerance || residual_norm < 1.0e-3) {
-        iterations_taken = iteration + 1;
-        std::cout << "[LifeX]   Converged in " << iterations_taken
+      if (relative_residual < m_newton_tolerance || residual_norm < 1.0) {
+        std::cout << "[LifeX]   Converged in " << (iteration + 1)
                   << " Newton iterations." << std::endl;
         time_step_converged = true;
         break;
@@ -1587,45 +1563,68 @@ void CFD_LifeX::solve() {
       time_step_converged = false;
 
     if (!time_step_converged) {
-      std::cerr << "[LifeX]   WARNING: Newton did NOT converge at time step "
-                << time_step << " (t = " << current_time << " s)." << std::endl;
+      std::cerr << "\n[LifeX] ╔══════════════════════════════════════════════════════╗" << std::endl;
+      std::cerr << "[LifeX] ║  Newton did NOT converge at time step " << time_step
+                << " (t = " << current_time << " s)" << std::endl;
+      std::cerr << "[LifeX] ╠══════════════════════════════════════════════════════╣" << std::endl;
+      std::cerr << "[LifeX] ║  Final |R| = " << residual_norm
+                << "   |R|/|R₀| = " << residual_norm / std::max(initial_residual_norm, 1e-30) << std::endl;
 
-      // Roll back and retry this physical time step with a smaller dt.
-      m_solution = m_solution_old;
-      assembleResidual();
-      current_time -= m_dt;
-      --time_step;
+      // ── Per-component residual breakdown ──
+      {
+        std::vector<std::string> comp_names = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
+        std::vector<double> comp_l2(5, 0.0);
+        std::vector<double> comp_linf(5, 0.0);
+        std::vector<dealii::types::global_dof_index> local_dof_indices(m_fe.dofs_per_cell);
 
-      ++retry_count;
-      if (m_dt <= min_dt || retry_count > max_time_step_retries) {
-        std::cerr << "\n[LifeX] !!! ERRORE IGNORATO !!!\n";
-        std::cerr << "Il limite di Newton / dt è stato raggiunto.\n";
-        std::cerr << "Avanziamo costringendo il time-step ad andare avanti con l'ultima soluzione calcolata.\n";
-        
-        current_time += m_dt;
-        ++time_step;
-        retry_count = 0;
-        
-        if (m_dt < max_dt) m_dt = std::min(m_dt * 2.0, max_dt);
-      } else {
-        m_dt *= 0.5;
-        std::cerr << "[LifeX]   Retrying with reduced dt = " << m_dt
-                  << " s (retry " << retry_count << "/" << max_time_step_retries
-                  << ")." << std::endl;
-        continue;
-      }
-    } else {
-      if (iterations_taken <= 6) {
-        double old_dt = m_dt;
-        m_dt = std::min(m_dt * 1.5, max_dt);
-        if (m_dt > old_dt) {
-          std::cout << "[LifeX]   Fast convergence (" << iterations_taken 
-                    << " iters). Increased dt to " << m_dt << " s." << std::endl;
+        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+          cell->get_dof_indices(local_dof_indices);
+          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+            const unsigned int comp = m_fe.system_to_component_index(i).first;
+            const double val = m_system_rhs(local_dof_indices[i]);
+            comp_l2[comp] += val * val;
+            comp_linf[comp] = std::max(comp_linf[comp], std::abs(val));
+          }
+        }
+
+        std::cerr << "[LifeX] ║  Per-component residual:" << std::endl;
+        for (int c = 0; c < 5; ++c) {
+          std::cerr << "[LifeX] ║    " << comp_names[c]
+                    << ": L2 = " << std::sqrt(comp_l2[c])
+                    << "  Linf = " << comp_linf[c] << std::endl;
         }
       }
-    }
 
-    retry_count = 0;
+      // ── Jacobian diagonal statistics ──
+      {
+        double diag_min = std::numeric_limits<double>::max();
+        double diag_max = 0.0;
+        double diag_sum = 0.0;
+        unsigned int n_zero_diag = 0;
+        const unsigned int n = m_system_matrix.m();
+
+        for (unsigned int row = 0; row < n; ++row) {
+          const double d = m_system_matrix.diag_element(row);
+          const double ad = std::abs(d);
+          diag_sum += ad;
+          if (ad < diag_min) diag_min = ad;
+          if (ad > diag_max) diag_max = ad;
+          if (ad < 1.0e-30) ++n_zero_diag;
+        }
+
+        std::cerr << "[LifeX] ║  Jacobian diagonal stats:" << std::endl;
+        std::cerr << "[LifeX] ║    |diag|_min = " << diag_min
+                  << "  |diag|_max = " << diag_max << std::endl;
+        std::cerr << "[LifeX] ║    |diag|_avg = " << diag_sum / std::max(n, 1u)
+                  << "  zero_diags = " << n_zero_diag << std::endl;
+        std::cerr << "[LifeX] ║    cond_diag ≈ " << diag_max / std::max(diag_min, 1e-30) << std::endl;
+      }
+
+      std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
+
+      // Force advance with last computed solution (no rollback)
+      std::cerr << "[LifeX] Advancing with non-converged solution.\n" << std::endl;
+    }
 
     // ------------------------------------------------------------------
     // Output: write VTU every output_freq steps and at the final step

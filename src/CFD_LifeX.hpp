@@ -50,7 +50,7 @@ private:
   bool m_mesh_loaded = false; ///< true after first call to assemble()
 
   // Newton iteration parameters
-  unsigned int m_max_newton_iterations = 50;
+  unsigned int m_max_newton_iterations = 200;
   double m_newton_tolerance = 1.0e-4;
 
   // deal.II FEM infrastructure
