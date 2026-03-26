@@ -1298,6 +1298,7 @@ void CFD_LifeX::solve() {
   unsigned int retry_count = 0;
   constexpr unsigned int max_time_step_retries = 8;
   constexpr double min_dt = 1.0e-5;
+  const double max_dt = m_dt;
 
   // Allocate old-solution vector (used in assembleResidual for the mass term)
   m_solution_old.reinit(m_dof_handler.n_dofs());
@@ -1333,6 +1334,7 @@ void CFD_LifeX::solve() {
 
     bool time_step_converged = false;
     bool force_time_step_retry = false;
+    unsigned int iterations_taken = 0;
     unsigned int consecutive_growth = 0;
     unsigned int consecutive_stagnation = 0;
 
@@ -1570,8 +1572,9 @@ void CFD_LifeX::solve() {
                 << "  |δU| = " << update_norm
                 << "  ω = " << omega << std::endl;
 
-      if (relative_residual < m_newton_tolerance) {
-        std::cout << "[LifeX]   Converged in " << (iteration + 1)
+      if (relative_residual < m_newton_tolerance || residual_norm < 1.0e-4) {
+        iterations_taken = iteration + 1;
+        std::cout << "[LifeX]   Converged in " << iterations_taken
                   << " Newton iterations." << std::endl;
         time_step_converged = true;
         break;
@@ -1602,12 +1605,23 @@ void CFD_LifeX::solve() {
         current_time += m_dt;
         ++time_step;
         retry_count = 0;
+        
+        if (m_dt < max_dt) m_dt = std::min(m_dt * 2.0, max_dt);
       } else {
         m_dt *= 0.5;
         std::cerr << "[LifeX]   Retrying with reduced dt = " << m_dt
                   << " s (retry " << retry_count << "/" << max_time_step_retries
                   << ")." << std::endl;
         continue;
+      }
+    } else {
+      if (iterations_taken <= 6) {
+        double old_dt = m_dt;
+        m_dt = std::min(m_dt * 1.5, max_dt);
+        if (m_dt > old_dt) {
+          std::cout << "[LifeX]   Fast convergence (" << iterations_taken 
+                    << " iters). Increased dt to " << m_dt << " s." << std::endl;
+        }
       }
     }
 
