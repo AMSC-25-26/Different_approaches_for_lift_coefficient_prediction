@@ -1572,7 +1572,7 @@ void CFD_LifeX::solve() {
                 << "  |δU| = " << update_norm
                 << "  ω = " << omega << std::endl;
 
-      if (relative_residual < m_newton_tolerance || residual_norm < 1.0e-4) {
+      if (relative_residual < m_newton_tolerance || residual_norm < 1.0e-3) {
         iterations_taken = iteration + 1;
         std::cout << "[LifeX]   Converged in " << iterations_taken
                   << " Newton iterations." << std::endl;
