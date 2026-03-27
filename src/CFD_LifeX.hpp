@@ -18,6 +18,8 @@
 #include <deal.II/lac/sparse_matrix.h>
 #include <deal.II/lac/vector.h>
 
+#include <utility>
+
 /**
  * @brief CFD solver back-end using deal.II FEM for 2D compressible RANS.
  *
@@ -118,6 +120,9 @@ private:
 
   /** @brief Compute freestream conservative state from flight conditions. */
   void computeFreestreamState();
+
+  /** @brief Integrate wall forces and return {C_L, C_D}. */
+  std::pair<double, double> computeAerodynamicCoefficients() const;
 
   // Wall distance configuration
   std::vector<dealii::Point<2>> m_wall_points;

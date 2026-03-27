@@ -64,21 +64,25 @@ int main(int argc, char *argv[])
         // Flight conditions
         lifexSolver.setParameter("alpha", "2.0");         // angle of attack [deg]
 
-        // Newton solver settings (PTC mode)
+        // Newton solver settings
         lifexSolver.setParameter("newton_max_iter", "30");
         lifexSolver.setParameter("newton_tol",      "1e-4");
-        lifexSolver.setParameter("ptc_cfl_start",   "1.0");
-        lifexSolver.setParameter("ptc_cfl_max",     "256.0");
-        lifexSolver.setParameter("ptc_cfl_growth",  "1.5");
         lifexSolver.setParameter("fd_eps",          "1e-5");
+
+        // Unsteady simulation controls
+        lifexSolver.setParameter("unsteady_mode", "true");
+        lifexSolver.setParameter("time_dt",       "5e-4");
+        lifexSolver.setParameter("time_end",      "0.2");
+        lifexSolver.setParameter("time_ramp",     "0.02");
+        lifexSolver.setParameter("output_freq",   "10");
+        lifexSolver.setParameter("force_csv",     "aero_coefficients.csv");
 
         // Run the full pipeline: assemble → assembleLinearized → solve → output
         lifexSolver.run("output/lifex");
 
-        // Post-processing: force coefficients
+        // Post-processing summary (time history is already written each step)
         std::cout << "\n========== Results ==========\n";
-        std::cout << "C_L (LifeX): " << lifexSolver.computeLiftCoefficient() << std::endl;
-        std::cout << "C_D (LifeX): " << lifexSolver.computeDragCoefficient() << std::endl;
+        std::cout << "Aerodynamic history: output/lifex/aero_coefficients.csv" << std::endl;
         std::cout << "=============================\n";
 
         // -----------------------------------------------------------

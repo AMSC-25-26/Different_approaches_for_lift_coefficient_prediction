@@ -18,6 +18,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <limits>
 #include <stdexcept>
 
 // =================================================================
@@ -683,22 +685,41 @@ void CFD_LifeX::solve() {
   const std::string fd_eps_str = getParameter("fd_eps");
   if (!fd_eps_str.empty()) m_fd_eps = std::stod(fd_eps_str);
 
-  // PTC parameters
-  const std::string cfl_start_str = getParameter("ptc_cfl_start");
-  if (!cfl_start_str.empty()) m_ptc_cfl = std::stod(cfl_start_str);
+  const std::string unsteady_mode_str = getParameter("unsteady_mode");
+  if (!unsteady_mode_str.empty()) {
+    const std::string normalized = unsteady_mode_str;
+    m_unsteady_mode = (normalized == "1" || normalized == "true" ||
+                       normalized == "TRUE" || normalized == "on" ||
+                       normalized == "ON" || normalized == "yes" ||
+                       normalized == "YES");
+  } else {
+    m_unsteady_mode = true;
+  }
 
-  const std::string cfl_max_str = getParameter("ptc_cfl_max");
-  if (!cfl_max_str.empty()) m_ptc_cfl_max = std::stod(cfl_max_str);
+  const std::string dt_str = getParameter("time_dt");
+  if (!dt_str.empty()) m_dt = std::stod(dt_str);
 
-  const std::string cfl_growth_str = getParameter("ptc_cfl_growth");
-  if (!cfl_growth_str.empty()) m_ptc_cfl_growth = std::stod(cfl_growth_str);
+  const std::string t_end_str = getParameter("time_end");
+  if (!t_end_str.empty()) m_t_end = std::stod(t_end_str);
 
-  const unsigned int max_ptc_steps = 500;
+  const std::string t_ramp_str = getParameter("time_ramp");
+  if (!t_ramp_str.empty()) m_t_ramp = std::stod(t_ramp_str);
+
+  if (m_dt <= 0.0) {
+    throw std::runtime_error("[LifeX] Invalid time_dt: must be > 0.");
+  }
+  if (m_t_end <= 0.0) {
+    throw std::runtime_error("[LifeX] Invalid time_end: must be > 0.");
+  }
 
   // How often to write VTU output
   const std::string out_freq_str = getParameter("output_freq");
   const unsigned int output_freq = out_freq_str.empty() ? 10
                                    : static_cast<unsigned int>(std::stoi(out_freq_str));
+
+  const std::string force_csv_str = getParameter("force_csv");
+  const std::string force_csv_file = force_csv_str.empty() ? "aero_coefficients.csv"
+                                                            : force_csv_str;
 
   const std::string outputDir = getParameter("output_dir").empty()
                                 ? "output" : getParameter("output_dir");
@@ -706,44 +727,43 @@ void CFD_LifeX::solve() {
   if (!std::filesystem::exists(outputDir))
     std::filesystem::create_directories(outputDir);
 
-  // ------------------------------------------------------------------
-  // Compute h_min (minimum cell diameter) for CFL-based dt
-  // ------------------------------------------------------------------
-  m_h_min = std::numeric_limits<double>::max();
-  for (const auto &cell : m_dof_handler.active_cell_iterators())
-    m_h_min = std::min(m_h_min, cell->diameter());
+  if (!m_unsteady_mode) {
+    std::cout << "[LifeX] WARNING: unsteady_mode=false requested. "
+              << "This solver now advances with physical time stepping." << std::endl;
+  }
 
-  // Reference wave speed
-  const double a_inf = std::sqrt(gamma_gas * m_p_inf / m_rho_inf);
-  const double wave_speed_ref = m_V_inf + a_inf;
+  const unsigned int n_steps = static_cast<unsigned int>(std::ceil(m_t_end / m_dt));
+  double current_time = 0.0;
 
-  // Full freestream from the start (PTC handles convergence, no ramp needed)
-  m_ramp_factor = 1.0;
-
-  std::cout << "[LifeX] Starting Pseudo-Transient Continuation (PTC):" << std::endl
-            << "        h_min     = " << m_h_min << " m" << std::endl
-            << "        V_inf     = " << m_V_inf << " m/s" << std::endl
-            << "        a_inf     = " << a_inf << " m/s" << std::endl
-            << "        CFL_start = " << m_ptc_cfl << std::endl
-            << "        CFL_max   = " << m_ptc_cfl_max << std::endl
-            << "        CFL_grow  = " << m_ptc_cfl_growth << std::endl
+  std::cout << "[LifeX] Starting unsteady simulation:" << std::endl
+            << "        dt        = " << m_dt << " s" << std::endl
+            << "        t_end     = " << m_t_end << " s" << std::endl
+            << "        t_ramp    = " << m_t_ramp << " s" << std::endl
+            << "        n_steps   = " << n_steps << std::endl
             << "        fd_eps    = " << m_fd_eps << std::endl
-            << "        max_steps = " << max_ptc_steps << std::endl;
+            << "        output_N  = " << output_freq << std::endl
+            << "        force_csv = " << (outputDir + "/" + force_csv_file)
+            << std::endl;
 
-  unsigned int time_step = 0;
+  std::ofstream force_csv(outputDir + "/" + force_csv_file, std::ios::out);
+  if (!force_csv.is_open()) {
+    throw std::runtime_error("[LifeX] Failed to open aerodynamic CSV output file.");
+  }
+  force_csv << "step,time,CL,CD,newton_iterations,converged\n";
 
   // Allocate old-solution vector
   m_solution_old.reinit(m_dof_handler.n_dofs());
 
-  while (time_step < max_ptc_steps) {
-    ++time_step;
+  for (unsigned int time_step = 1; time_step <= n_steps; ++time_step) {
+    current_time = static_cast<double>(time_step) * m_dt;
+    m_ramp_factor = (m_t_ramp > 0.0)
+                        ? std::min(1.0, current_time / m_t_ramp)
+                        : 1.0;
 
-    // CFL-based pseudo-time step
-    m_dt = m_ptc_cfl * m_h_min / wave_speed_ref;
-
-    std::cout << "\n[LifeX] ── PTC step " << time_step
-              << "  CFL = " << m_ptc_cfl
-              << "  dt_pseudo = " << m_dt << " s" << std::endl;
+    std::cout << "\n[LifeX] ── Time step " << time_step << "/" << n_steps
+              << "  t = " << current_time << " s"
+              << "  dt = " << m_dt << " s"
+              << "  ramp = " << m_ramp_factor << std::endl;
 
     // Save U^n as the previous solution for the mass term
     m_solution_old = m_solution;
@@ -756,6 +776,7 @@ void CFD_LifeX::solve() {
 
     bool time_step_converged = false;
     bool force_time_step_retry = false;
+    unsigned int used_newton_iterations = 0;
 
     double residual_norm = m_system_rhs.l2_norm();
     if (!std::isfinite(residual_norm)) {
@@ -765,9 +786,10 @@ void CFD_LifeX::solve() {
     }
     const double initial_residual_norm = residual_norm;
 
-    std::cout << "[LifeX]   Initial residual |R₀| = " << residual_norm << std::endl;
+    std::cout << "[LifeX]   Initial residual |R0| = " << residual_norm << std::endl;
 
     for (unsigned int iteration = 0; iteration < m_max_newton_iterations; ++iteration) {
+      used_newton_iterations = iteration + 1;
 
       // Guard against corrupted state before assembling a new Jacobian.
       {
@@ -781,7 +803,7 @@ void CFD_LifeX::solve() {
         if (invalid_solution) {
           std::cerr << "[LifeX]   WARNING: non-finite state detected before Jacobian assembly"
                     << " at step " << time_step << " iteration " << (iteration + 1)
-                    << ". Forcing time-step retry." << std::endl;
+                    << ". Advancing with rollback state." << std::endl;
           force_time_step_retry = true;
           break;
         }
@@ -807,7 +829,7 @@ void CFD_LifeX::solve() {
         if (invalid_matrix) {
           std::cerr << "[LifeX]   WARNING: invalid Jacobian entries detected at step "
                     << time_step << " iteration " << (iteration + 1)
-                    << ". Forcing time-step retry." << std::endl;
+                    << ". Advancing with rollback state." << std::endl;
           force_time_step_retry = true;
           break;
         }
@@ -975,25 +997,13 @@ void CFD_LifeX::solve() {
     if (force_time_step_retry)
       time_step_converged = false;
 
-    // ------------------------------------------------------------------
-    // CFL ramping based on Newton convergence
-    // ------------------------------------------------------------------
-    if (time_step_converged) {
-      m_ptc_cfl = std::min(m_ptc_cfl * m_ptc_cfl_growth, m_ptc_cfl_max);
-      std::cout << "[LifeX]   CFL increased to " << m_ptc_cfl << std::endl;
-    }
-
     if (!time_step_converged) {
-      double failed_cfl = m_ptc_cfl;
-      // Reduce CFL on failure
-      m_ptc_cfl = std::max(m_ptc_cfl / 4.0, 1.0e-4);
-
       std::cerr << "\n[LifeX] ╔══════════════════════════════════════════════════════╗" << std::endl;
-      std::cerr << "[LifeX] ║  Newton did NOT converge at PTC step " << time_step
-                << " (CFL = " << failed_cfl << ")" << std::endl;
+      std::cerr << "[LifeX] ║  Newton did NOT converge at physical step " << time_step
+                << " (t = " << current_time << " s)" << std::endl;
       std::cerr << "[LifeX] ╠══════════════════════════════════════════════════════╣" << std::endl;
       std::cerr << "[LifeX] ║  Final |R| = " << residual_norm
-                << "   |R|/|R₀| = " << residual_norm / std::max(initial_residual_norm, 1e-30) << std::endl;
+                << "   |R|/|R0| = " << residual_norm / std::max(initial_residual_norm, 1e-30) << std::endl;
 
       // Per-component residual breakdown
       {
@@ -1017,24 +1027,42 @@ void CFD_LifeX::solve() {
                     << "  Linf = " << comp_linf[c] << std::endl;
       }
 
-      std::cerr << "[LifeX] ║  CFL reduced to " << m_ptc_cfl << std::endl;
+      std::cerr << "[LifeX] ║  Policy: advance time step with warning." << std::endl;
       std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
 
-      // Rollback solution on failure, unless we hit the extreme minimum CFL
-      if (failed_cfl <= 1.0e-4 * 1.01) {
-        std::cerr << "[LifeX] -> Minimum CFL reached. Forcing advance with unconverged solution." << std::endl;
-        time_step_converged = true; // Hack to force advance without increasing CFL
-        m_ptc_cfl = 1.0e-4; // Keep it low
-      } else {
+      if (force_time_step_retry) {
         m_solution = m_solution_old;
         assembleResidual();
       }
     }
 
+    const std::pair<double, double> coeffs = computeAerodynamicCoefficients();
+    const double cl = coeffs.first;
+    const double cd = coeffs.second;
+
+    std::cout << std::setprecision(10)
+              << "[LifeX]   Aerodynamics: CL = " << cl
+              << "  CD = " << cd
+              << "  converged = " << (time_step_converged ? 1 : 0)
+              << "  NewtonIters = " << used_newton_iterations
+              << std::endl;
+
+    force_csv << time_step << ","
+              << std::setprecision(16) << current_time << ","
+              << cl << ","
+              << cd << ","
+              << used_newton_iterations << ","
+              << (time_step_converged ? 1 : 0) << "\n";
+    force_csv.flush();
+
+    if (time_step == n_steps) {
+      m_solved = true;
+    }
+
     // ------------------------------------------------------------------
     // Output: write VTU every output_freq steps and at the final step
     // ------------------------------------------------------------------
-    if (time_step_converged && (time_step % output_freq == 0 || time_step == max_ptc_steps)) {
+    if ((time_step % output_freq == 0) || (time_step == n_steps)) {
       // Write time-series VTU
       dealii::DataOut<2> data_out;
       data_out.attach_dof_handler(m_dof_handler);
@@ -1076,9 +1104,9 @@ void CFD_LifeX::solve() {
 
       data_out.build_patches();
 
-      // Filename: solution_XXXXX.vtu
+      // Filename: lifex_XXXX.vtu
       char buf[64];
-      std::snprintf(buf, sizeof(buf), "/solution_%05u.vtu", time_step);
+      std::snprintf(buf, sizeof(buf), "/lifex_%04u.vtu", time_step);
       const std::string vtu_path = outputDir + buf;
       std::ofstream vtu_out(vtu_path);
       data_out.write_vtu(vtu_out);
@@ -1086,10 +1114,13 @@ void CFD_LifeX::solve() {
     }
   }
 
+  force_csv.close();
+
   m_solved   = true;
   m_assembled = true;
-  std::cout << "\n[LifeX] PTC simulation complete. "
-            << time_step << " pseudo-time steps, final CFL = " << m_ptc_cfl << std::endl;
+  std::cout << "\n[LifeX] Unsteady simulation complete. "
+            << n_steps << " physical time steps, final time = " << n_steps * m_dt
+            << " s" << std::endl;
 }
 
 // -----------------------------------------------------------------
@@ -1214,22 +1245,10 @@ void CFD_LifeX::output(const std::string &outputDir) {
 }
 
 // -----------------------------------------------------------------
-// Post-processing: Lift coefficient
+// Post-processing: Aerodynamic coefficients
 // -----------------------------------------------------------------
 
-double CFD_LifeX::computeLiftCoefficient() const {
-  if (!m_solved) {
-    std::cerr << "[LifeX] Warning: solve() has not been called yet."
-              << std::endl;
-    return 0.0;
-  }
-
-  std::cout << "[LifeX] Computing lift coefficient..." << std::endl;
-
-  // Integrate pressure and viscous forces on the airfoil boundary (id=0)
-  // C_L = F_L / (½ ρ_∞ V_∞² c)
-  // F_L = ∫_airfoil (-p·n_y + τ_xy·n_x + τ_yy·n_y) ds   (rotated by α)
-
+std::pair<double, double> CFD_LifeX::computeAerodynamicCoefficients() const {
   const double alpha_rad = m_alpha_deg * M_PI / 180.0;
   const double q_inf = 0.5 * m_rho_inf * m_V_inf * m_V_inf;
 
@@ -1303,20 +1322,29 @@ double CFD_LifeX::computeLiftCoefficient() const {
     }
   }
 
-  // Rotate to wind axes:
-  //   Lift = -F_x sin(α) + F_y cos(α)
-  //   Drag =  F_x cos(α) + F_y sin(α)
-  const double lift =
-      -force_x * std::sin(alpha_rad) + force_y * std::cos(alpha_rad);
+  const double lift = -force_x * std::sin(alpha_rad) + force_y * std::cos(alpha_rad);
+  const double drag =  force_x * std::cos(alpha_rad) + force_y * std::sin(alpha_rad);
 
   const double C_L = lift / (q_inf * m_c_ref);
+  const double C_D = drag / (q_inf * m_c_ref);
 
-  std::cout << "[LifeX] Force: Fx = " << force_x << " N/m, Fy = " << force_y
-            << " N/m" << std::endl;
-  std::cout << "[LifeX] Lift = " << lift << " N/m → C_L = " << C_L
-            << std::endl;
+  return {C_L, C_D};
+}
 
-  return C_L;
+// -----------------------------------------------------------------
+// Post-processing: Lift coefficient
+// -----------------------------------------------------------------
+
+double CFD_LifeX::computeLiftCoefficient() const {
+  if (!m_solved) {
+    std::cerr << "[LifeX] Warning: solve() has not been called yet."
+              << std::endl;
+    return 0.0;
+  }
+
+  const std::pair<double, double> coeffs = computeAerodynamicCoefficients();
+  std::cout << "[LifeX] Lift coefficient C_L = " << coeffs.first << std::endl;
+  return coeffs.first;
 }
 
 // -----------------------------------------------------------------
@@ -1330,85 +1358,7 @@ double CFD_LifeX::computeDragCoefficient() const {
     return 0.0;
   }
 
-  std::cout << "[LifeX] Computing drag coefficient..." << std::endl;
-
-  const double alpha_rad = m_alpha_deg * M_PI / 180.0;
-  const double q_inf = 0.5 * m_rho_inf * m_V_inf * m_V_inf;
-
-  dealii::QGauss<1> face_quadrature(m_fe.degree + 1);
-  dealii::FEFaceValues<2> fe_face_values(
-      m_fe, face_quadrature,
-      dealii::update_values | dealii::update_gradients |
-          dealii::update_normal_vectors | dealii::update_JxW_values);
-
-  const unsigned int n_face_q = face_quadrature.size();
-  std::vector<dealii::Vector<double>> face_sol(n_face_q,
-                                               dealii::Vector<double>(5));
-  std::vector<std::vector<dealii::Tensor<1, 2>>> face_grads(
-      n_face_q, std::vector<dealii::Tensor<1, 2>>(5));
-
-  double force_x = 0.0, force_y = 0.0;
-
-  for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-    for (unsigned int f = 0; f < cell->n_faces();
-         ++f) {
-      if (cell->face(f)->at_boundary() &&
-          cell->face(f)->boundary_id() == 1) {
-        fe_face_values.reinit(cell, f);
-        fe_face_values.get_function_values(m_solution, face_sol);
-        fe_face_values.get_function_gradients(m_solution, face_grads);
-
-        for (unsigned int q = 0; q < n_face_q; ++q) {
-          const double rho_w = std::max(face_sol[q](0), 1.0e-12);
-          const double u_w = face_sol[q](1) / rho_w;
-          const double v_w = face_sol[q](2) / rho_w;
-          const double rho_E_w = face_sol[q](3);
-
-          const double p_w = (gamma_gas - 1.0) *
-                             (rho_E_w - 0.5 * rho_w * (u_w * u_w + v_w * v_w));
-
-          const dealii::Tensor<1, 2> &g_rho = face_grads[q][0];
-          const dealii::Tensor<1, 2> &g_rho_u = face_grads[q][1];
-          const dealii::Tensor<1, 2> &g_rho_v = face_grads[q][2];
-
-          const double du_dx = (g_rho_u[0] - u_w * g_rho[0]) / rho_w;
-          const double du_dy = (g_rho_u[1] - u_w * g_rho[1]) / rho_w;
-          const double dv_dx = (g_rho_v[0] - v_w * g_rho[0]) / rho_w;
-          const double dv_dy = (g_rho_v[1] - v_w * g_rho[1]) / rho_w;
-          const double div_u = du_dx + dv_dy;
-
-          const double tau_xx =
-              m_mu_inf * (2.0 * du_dx - (2.0 / 3.0) * div_u);
-          const double tau_yy =
-              m_mu_inf * (2.0 * dv_dy - (2.0 / 3.0) * div_u);
-          const double tau_xy = m_mu_inf * (du_dy + dv_dx);
-
-          const dealii::Tensor<1, 2> n =
-              fe_face_values.normal_vector(q);
-          const double JxW = fe_face_values.JxW(q);
-
-          const double tx =
-              (-p_w * n[0] + tau_xx * n[0] + tau_xy * n[1]);
-          const double ty =
-              (-p_w * n[1] + tau_xy * n[0] + tau_yy * n[1]);
-
-          force_x -= tx * JxW;
-          force_y -= ty * JxW;
-        }
-      }
-    }
-  }
-
-  // Drag = F_x cos(α) + F_y sin(α)
-  const double drag =
-      force_x * std::cos(alpha_rad) + force_y * std::sin(alpha_rad);
-
-  const double C_D = drag / (q_inf * m_c_ref);
-
-  std::cout << "[LifeX] Force: Fx = " << force_x << " N/m, Fy = " << force_y
-            << " N/m" << std::endl;
-  std::cout << "[LifeX] Drag = " << drag << " N/m → C_D = " << C_D
-            << std::endl;
-
-  return C_D;
+  const std::pair<double, double> coeffs = computeAerodynamicCoefficients();
+  std::cout << "[LifeX] Drag coefficient C_D = " << coeffs.second << std::endl;
+  return coeffs.second;
 }
