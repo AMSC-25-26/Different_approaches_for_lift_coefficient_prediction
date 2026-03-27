@@ -93,16 +93,9 @@ private:
   double m_h_min = 1.0;           ///< Minimum cell diameter (computed from mesh)
 
   // Physical constants for viscous / SA model
-  // --- OLD PARAMETER (High Reynolds number case: Re ~ 5*10^6) ---
-  // static constexpr double m_mu_inf =
-  //     1.628e-5;                        // dynamic viscosity [Pa·s] at ISA 5000 m
-  // --------------------------------------------------------------------------
-  
-  // --- NEW PARAMETER (Low Reynolds number case: Re ~ 1000) ---
-  // To achieve Re = 1000 while keeping Mach 0.35, rho = 0.74, and L = 1.0 m:
-  // mu = (rho * V * L) / Re = (0.74 * 111.85 * 1.0) / 1000 ≈ 0.082769 Pa·s
-  static constexpr double m_mu_inf = 0.082769; 
-  // --------------------------------------------------------------------------
+  // Default corresponds to approximately Re ~ 1000 for ISA 5000 m and c_ref=1.
+  // Can be overridden at runtime with parameters "mu_inf" or "reynolds_target".
+  double m_mu_inf = 0.082769; ///< dynamic viscosity [Pa·s]
 
   static constexpr double m_Pr = 0.72; // laminar Prandtl number
   static constexpr double m_Pr_t = 0.9; // turbulent Prandtl number

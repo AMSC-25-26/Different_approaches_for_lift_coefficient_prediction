@@ -479,10 +479,17 @@ void CFD_LifeX::assembleResidualOnCell(
 // -----------------------------------------------------------------
 
 void CFD_LifeX::computeFreestreamState() {
-  // Base flight conditions (ISA 5000 m)
-  m_p_inf = 54000.0; // [Pa]
-  m_rho_inf = 0.74;  // [kg/m^3]
-  const double mach = 0.35;
+  // Base flight conditions (ISA 5000 m), overridable at runtime.
+  auto get_double_parameter = [this](const std::string &key,
+                                     const double default_value) {
+    const std::string value = getParameter(key);
+    return value.empty() ? default_value : std::stod(value);
+  };
+
+  m_p_inf = get_double_parameter("p_inf", 54000.0);   // [Pa]
+  m_rho_inf = get_double_parameter("rho_inf", 0.74);  // [kg/m^3]
+  m_c_ref = get_double_parameter("c_ref", 1.0);       // [m]
+  const double mach = get_double_parameter("mach", 0.35);
 
   // Angle of attack
   const std::string alpha_str = getParameter("alpha");
@@ -492,6 +499,23 @@ void CFD_LifeX::computeFreestreamState() {
   // Speed of sound and velocity magnitude
   const double a_inf = std::sqrt(gamma_gas * m_p_inf / m_rho_inf);
   m_V_inf = mach * a_inf;
+
+  // Either set viscosity directly, or derive it from target Reynolds.
+  const std::string mu_inf_str = getParameter("mu_inf");
+  const std::string re_target_str = getParameter("reynolds_target");
+  if (!mu_inf_str.empty()) {
+    m_mu_inf = std::stod(mu_inf_str);
+  } else if (!re_target_str.empty()) {
+    const double re_target = std::stod(re_target_str);
+    if (re_target <= 0.0) {
+      throw std::runtime_error("[LifeX] Invalid reynolds_target: must be > 0.");
+    }
+    m_mu_inf = (m_rho_inf * m_V_inf * m_c_ref) / re_target;
+  }
+
+  if (m_mu_inf <= 0.0) {
+    throw std::runtime_error("[LifeX] Invalid mu_inf: must be > 0.");
+  }
 
   // Velocity components
   m_u_inf = m_V_inf * std::cos(alpha_rad);
@@ -505,11 +529,13 @@ void CFD_LifeX::computeFreestreamState() {
             << "        alpha = " << m_alpha_deg << " deg" << std::endl
             << "        rho   = " << m_rho_inf << " kg/m^3" << std::endl
             << "        p     = " << m_p_inf << " Pa" << std::endl
+            << "        c_ref = " << m_c_ref << " m" << std::endl
             << "        V_inf = " << m_V_inf << " m/s  (Mach " << mach << ")"
             << std::endl
             << "        u_inf = " << m_u_inf << " m/s" << std::endl
             << "        v_inf = " << m_v_inf << " m/s" << std::endl
-            << "        E_inf = " << m_E_inf << " J/kg" << std::endl;
+            << "        E_inf = " << m_E_inf << " J/kg" << std::endl
+            << "        mu_inf= " << m_mu_inf << " Pa·s" << std::endl;
 
   // Calculate and display the actual Reynolds number
   const double reynolds_num = (m_rho_inf * m_V_inf * m_c_ref) / m_mu_inf;
@@ -524,9 +550,6 @@ void CFD_LifeX::computeFreestreamState() {
   } else {
       m_nu_tilde_inf = 3.0 * nu_inf; // S-A standard incoming turbulence
   }
-
-  // Reference chord (trailing edge x ≈ 1.0, LE x ≈ 0.0)
-  m_c_ref = 1.0;
 
   std::cout << "        ν̃_inf = " << m_nu_tilde_inf << " m²/s" << std::endl;
 }
