@@ -64,10 +64,13 @@ int main(int argc, char *argv[])
         // Flight conditions
         lifexSolver.setParameter("alpha", "2.0");         // angle of attack [deg]
 
-        // Newton solver settings
-        lifexSolver.setParameter("newton_max_iter", "200");
+        // Newton solver settings (PTC mode)
+        lifexSolver.setParameter("newton_max_iter", "30");
         lifexSolver.setParameter("newton_tol",      "1e-4");
-        lifexSolver.setParameter("dt",              "0.001");
+        lifexSolver.setParameter("ptc_cfl_start",   "1.0");
+        lifexSolver.setParameter("ptc_cfl_max",     "256.0");
+        lifexSolver.setParameter("ptc_cfl_growth",  "1.5");
+        lifexSolver.setParameter("fd_eps",          "1e-5");
 
         // Run the full pipeline: assemble → assembleLinearized → solve → output
         lifexSolver.run("output/lifex");

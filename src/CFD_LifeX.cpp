@@ -242,449 +242,233 @@ void CFD_LifeX::assembleResidual() {
           dealii::update_normal_vectors | dealii::update_JxW_values);
 
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
-  const unsigned int n_q_points = quadrature_formula.size();
-
   dealii::Vector<double> cell_rhs(dofs_per_cell);
   std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
-
-  // Solution values at quadrature points (5 components per q-point)
-  std::vector<dealii::Vector<double>> present_solution_values(
-      n_q_points, dealii::Vector<double>(5));
-
-  // Solution GRADIENTS at quadrature points (5 components × 2D gradient)
-  std::vector<std::vector<dealii::Tensor<1, 2>>> present_solution_gradients(
-      n_q_points, std::vector<dealii::Tensor<1, 2>>(5));
-
-  // Solution values / gradients at face quadrature points
-  const unsigned int n_face_q_points = face_quadrature_formula.size();
-  std::vector<dealii::Vector<double>> face_solution_values(
-      n_face_q_points, dealii::Vector<double>(5));
-  std::vector<std::vector<dealii::Tensor<1, 2>>> face_solution_gradients(
-      n_face_q_points, std::vector<dealii::Tensor<1, 2>>(5));
-
-  // Old solution values at quadrature points (for the mass term)
-  std::vector<dealii::Vector<double>> old_solution_values(
-      n_q_points, dealii::Vector<double>(5));
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     fe_values.reinit(cell);
     cell_rhs = 0;
 
-    // Extract current solution at quadrature points
-    fe_values.get_function_values(m_solution, present_solution_values);
-    fe_values.get_function_gradients(m_solution, present_solution_gradients);
-
-    // Extract old solution at quadrature points (for implicit Euler mass term)
-    fe_values.get_function_values(m_solution_old, old_solution_values);
-
-    // Loop over quadrature points: compute Euler + viscous + SA fluxes
-    for (unsigned int q = 0; q < n_q_points; ++q) {
-      // Conservative variables
-      const double rho = present_solution_values[q](0);
-      const double rho_u = present_solution_values[q](1);
-      const double rho_v = present_solution_values[q](2);
-      const double rho_E = present_solution_values[q](3);
-
-      // Primitive variables (guard against zero density)
-      const double rho_safe = std::max(rho, 1.0e-12);
-      const double u = rho_u / rho_safe;
-      const double v = rho_v / rho_safe;
-
-      // Pressure (ideal gas EOS) – clamped to avoid negative pressure
-      const double p = std::max(
-          (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v)),
-          1.0e-6 * m_p_inf);
-
-      const double JxW = fe_values.JxW(q);
-
-      // ------------------------------------------------------------------
-      // Implicit Euler mass term:  ∫ φ_i · (U^{n+1} - U^n) / Δt  dΩ
-      // This contributes +φ_i · (U_current - U_old) / dt to the residual.
-      // ------------------------------------------------------------------
-      if (m_dt > 0.0) {
-        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-          const unsigned int c = m_fe.system_to_component_index(i).first;
-          const double delta_U = present_solution_values[q](c)
-                                 - old_solution_values[q](c);
-          cell_rhs(i) += fe_values.shape_value(i, q) * delta_U / m_dt * JxW;
-        }
-      }
-
-      // Convective (Euler) flux in x-direction:  F_x
-      const double flux_x[4] = {rho_u, rho_u * u + p, rho_v * u,
-                                u * (rho_E + p)};
-
-      // Convective (Euler) flux in y-direction:  F_y
-      const double flux_y[4] = {rho_v, rho_u * v, rho_v * v + p,
-                                v * (rho_E + p)};
-
-      // Loop over local DoFs: weak form  ∫ ∇φ_i · F  dΩ
-      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-        const unsigned int c = m_fe.system_to_component_index(i).first;
-
-        if (c < 4) // Euler equations (components 0..3)
-        {
-          cell_rhs(i) += (fe_values.shape_grad(i, q)[0] * flux_x[c] +
-                          fe_values.shape_grad(i, q)[1] * flux_y[c]) *
-                         JxW;
-        }
-      }
-
-      // ==========================================================
-      // Viscous (diffusive) flux terms – Navier-Stokes
-      // ==========================================================
-
-      // Gradients of conservative variables
-      const dealii::Tensor<1, 2> &grad_rho =
-          present_solution_gradients[q][0];
-      const dealii::Tensor<1, 2> &grad_rho_u =
-          present_solution_gradients[q][1];
-      const dealii::Tensor<1, 2> &grad_rho_v =
-          present_solution_gradients[q][2];
-      const dealii::Tensor<1, 2> &grad_rho_E =
-          present_solution_gradients[q][3];
-
-      // Velocity gradients (from conservative → primitive)
-      const double du_dx = (grad_rho_u[0] - u * grad_rho[0]) / rho_safe;
-      const double du_dy = (grad_rho_u[1] - u * grad_rho[1]) / rho_safe;
-      const double dv_dx = (grad_rho_v[0] - v * grad_rho[0]) / rho_safe;
-      const double dv_dy = (grad_rho_v[1] - v * grad_rho[1]) / rho_safe;
-
-      // Divergence of velocity
-      const double div_u = du_dx + dv_dy;
-
-      // SA eddy viscosity ν_t = ν̃ · f_v1(χ)
-      const double nu_tilde = std::max(present_solution_values[q](4) / rho_safe, 0.0);
-      const double nu_lam = m_mu_inf / rho_safe; // kinematic viscosity
-      const double chi = nu_tilde / std::max(nu_lam, 1.0e-20);
-      const double chi3 = chi * chi * chi;
-      const double f_v1 = chi3 / (chi3 + c_v1 * c_v1 * c_v1);
-      const double mu_t = rho * nu_tilde * f_v1;
-
-      // Shock-capturing artificial viscosity  μ_num = c_art_visc * ρ * |V| * h
-      const double h_cell = cell->diameter();
-      const double V_mag = std::sqrt(u * u + v * v);
-      const double mu_num = m_c_art_visc * rho * V_mag * h_cell;
-
-      // Effective dynamic viscosity (physical + turbulent + numerical)
-      const double mu_eff = m_mu_inf + mu_t + mu_num;
-
-      // Viscous stress tensor  τ = μ_eff ( ∇u + ∇uᵀ − ⅔(∇·u)I )
-      const double tau_xx = mu_eff * (2.0 * du_dx - (2.0 / 3.0) * div_u);
-      const double tau_yy = mu_eff * (2.0 * dv_dy - (2.0 / 3.0) * div_u);
-      const double tau_xy = mu_eff * (du_dy + dv_dx);
-
-      // Temperature gradient (for heat flux)
-      const double R_air = c_p_air * (gamma_gas - 1.0) / gamma_gas;
-      const double T = p / (rho_safe * R_air);
-
-      const double dp_dx =
-          (gamma_gas - 1.0) *
-          (grad_rho_E[0] - 0.5 * (u * u + v * v) * grad_rho[0] -
-           rho * (u * du_dx + v * dv_dx));
-      const double dp_dy =
-          (gamma_gas - 1.0) *
-          (grad_rho_E[1] - 0.5 * (u * u + v * v) * grad_rho[1] -
-           rho * (u * du_dy + v * dv_dy));
-
-      const double dT_dx =
-          (dp_dx - T * R_air * grad_rho[0]) / (rho_safe * R_air);
-      const double dT_dy =
-          (dp_dy - T * R_air * grad_rho[1]) / (rho_safe * R_air);
-
-      // Effective thermal conductivity  k_eff = c_p (μ/Pr + μ_t/Pr_t)
-      const double k_eff = c_p_air * (m_mu_inf / m_Pr + mu_t / m_Pr_t);
-
-      // Viscous flux tensor
-      const double visc_flux_x[4] = {0.0, tau_xx, tau_xy,
-                                     u * tau_xx + v * tau_xy + k_eff * dT_dx};
-      const double visc_flux_y[4] = {0.0, tau_xy, tau_yy,
-                                     u * tau_xy + v * tau_yy + k_eff * dT_dy};
-
-      // Weak form:  −∫ ∇φ_i · G  dΩ
-      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-        const unsigned int c = m_fe.system_to_component_index(i).first;
-
-        if (c >= 1 && c <= 3) // momentum + energy
-        {
-          cell_rhs(i) -= (fe_values.shape_grad(i, q)[0] * visc_flux_x[c] +
-                          fe_values.shape_grad(i, q)[1] * visc_flux_y[c]) *
-                         JxW;
-        }
-      }
-
-      // ==========================================================
-      // Spalart-Allmaras transport equation (component 4: ρ ν̃)
-      // ==========================================================
-
-      // Gradient of ν̃
-      const dealii::Tensor<1, 2> &grad_rho_nu_tilde =
-          present_solution_gradients[q][4];
-      const double dnt_dx =
-          (grad_rho_nu_tilde[0] - nu_tilde * grad_rho[0]) / rho_safe;
-      const double dnt_dy =
-          (grad_rho_nu_tilde[1] - nu_tilde * grad_rho[1]) / rho_safe;
-
-      // Vorticity magnitude  |Ω| = |∂v/∂x − ∂u/∂y|
-      const double omega_mag = std::abs(dv_dx - du_dy);
-
-      // Wall distance computation from cached wall points
-      const double d_wall = computeDistanceToWall(fe_values.quadrature_point(q));
-
-      const double f_v2 = 1.0 - chi / (1.0 + chi * f_v1);
-      const double S_tilde =
-          omega_mag +
-          nu_tilde * f_v2 / (kappa_sa * kappa_sa * d_wall * d_wall);
-      const double S_tilde_safe = std::max(S_tilde, 1.0e-20);
-
-      // Production
-      const double production = c_b1 * S_tilde_safe * nu_tilde;
-
-      // Destruction
-      const double r_arg =
-          nu_tilde / (S_tilde_safe * kappa_sa * kappa_sa * d_wall * d_wall);
-      const double r_sa = std::min(r_arg, 10.0);
-      const double g_sa = r_sa + c_w2 * (std::pow(r_sa, 6.0) - r_sa);
-      const double g6 = std::pow(g_sa, 6.0);
-      const double c_w3_6 = std::pow(c_w3, 6.0);
-      const double f_w =
-          g_sa * std::pow((1.0 + c_w3_6) / (g6 + c_w3_6), 1.0 / 6.0);
-      const double destruction =
-          c_w1 * f_w * (nu_tilde * nu_tilde) / (d_wall * d_wall);
-
-      // Diffusion
-      const double diff_coeff = (nu_lam + nu_tilde) / sigma_sa;
-      const double grad_nt_sq = dnt_dx * dnt_dx + dnt_dy * dnt_dy;
-      const double cb2_source = (c_b2 / sigma_sa) * grad_nt_sq;
-
-      // Source contribution for comp 4
-      const double sa_source = (production - destruction + cb2_source) * rho;
-
-      // SUPG relaxation parameter for SA equation
-      // τ_SA = (2|V|/h + 4(ν_lam + ν̃/σ)/h²)^-1
-      const double V_mag_safe = std::max(V_mag, 1.0e-12);
-      const double tau_SA = 1.0 / (2.0 * V_mag_safe / h_cell + 
-                                   4.0 * diff_coeff / (h_cell * h_cell));
-
-      // Strong residual of SA (advection + source, omitting 2nd order diffusion on Q1)
-      // R_SA = V · ∇(ρν̃) - sa_source
-      const double R_SA = u * grad_rho_nu_tilde[0] + v * grad_rho_nu_tilde[1] - sa_source;
-
-      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-        const unsigned int c = m_fe.system_to_component_index(i).first;
-
-        if (c == 4) {
-          // SA Galerkin convective flux: ∫ ∇φ · (u·ρν̃, v·ρν̃) dΩ
-          const double rho_nu_tilde_q = present_solution_values[q](4);
-          cell_rhs(i) += (fe_values.shape_grad(i, q)[0] * u * rho_nu_tilde_q +
-                          fe_values.shape_grad(i, q)[1] * v * rho_nu_tilde_q) *
-                         JxW;
-
-          // Diffusion
-          cell_rhs(i) -= diff_coeff *
-                         (fe_values.shape_grad(i, q)[0] * dnt_dx +
-                          fe_values.shape_grad(i, q)[1] * dnt_dy) *
-                         JxW;
-          // Galerkin Source
-          cell_rhs(i) += fe_values.shape_value(i, q) * sa_source * JxW;
-
-          // SUPG Stabilization
-          const double v_dot_grad_phi = u * fe_values.shape_grad(i, q)[0] + 
-                                        v * fe_values.shape_grad(i, q)[1];
-          cell_rhs(i) -= m_c_supg_sa * tau_SA * v_dot_grad_phi * R_SA * JxW;
-        }
-      }
-    }
-
-    // ==============================================================
-    // Boundary face integrals (weak BCs)
-    // ==============================================================
-    for (unsigned int f = 0; f < cell->n_faces();
-         ++f) {
-      if (cell->face(f)->at_boundary()) {
-        fe_face_values.reinit(cell, f);
-
-        const dealii::types::boundary_id boundary_id =
-            cell->face(f)->boundary_id();
-
-        fe_face_values.get_function_values(m_solution, face_solution_values);
-        fe_face_values.get_function_gradients(m_solution,
-                                              face_solution_gradients);
-
-        if (boundary_id == 1) {
-          // --------------------------------------------------
-          // Wall (airfoil) – no-slip viscous wall
-          // --------------------------------------------------
-          for (unsigned int q = 0; q < n_face_q_points; ++q) {
-            const double rho_w = face_solution_values[q](0);
-            const double rho_u_w = face_solution_values[q](1);
-            const double rho_v_w = face_solution_values[q](2);
-            const double rho_E_w = face_solution_values[q](3);
-
-            const double rho_safe_w = std::max(rho_w, 1.0e-12);
-            const double u_w = rho_u_w / rho_safe_w;
-            const double v_w = rho_v_w / rho_safe_w;
-
-            const double p_w = std::max(
-                (gamma_gas - 1.0) *
-                (rho_E_w - 0.5 * rho_w * (u_w * u_w + v_w * v_w)),
-                1.0e-6 * m_p_inf);
-
-            const dealii::Tensor<1, 2> normal =
-                fe_face_values.normal_vector(q);
-            const double face_JxW = fe_face_values.JxW(q);
-
-            // Viscous stress at wall
-            const dealii::Tensor<1, 2> &wg_rho_u =
-                face_solution_gradients[q][1];
-            const dealii::Tensor<1, 2> &wg_rho_v =
-                face_solution_gradients[q][2];
-            const dealii::Tensor<1, 2> &wg_rho =
-                face_solution_gradients[q][0];
-
-            const double uw_dx =
-                (wg_rho_u[0] - u_w * wg_rho[0]) / rho_safe_w;
-            const double uw_dy =
-                (wg_rho_u[1] - u_w * wg_rho[1]) / rho_safe_w;
-            const double vw_dx =
-                (wg_rho_v[0] - v_w * wg_rho[0]) / rho_safe_w;
-            const double vw_dy =
-                (wg_rho_v[1] - v_w * wg_rho[1]) / rho_safe_w;
-            const double div_uw = uw_dx + vw_dy;
-
-            const double tw_xx =
-                m_mu_inf * (2.0 * uw_dx - (2.0 / 3.0) * div_uw);
-            const double tw_yy =
-                m_mu_inf * (2.0 * vw_dy - (2.0 / 3.0) * div_uw);
-            const double tw_xy = m_mu_inf * (uw_dy + vw_dx);
-
-            for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-              const unsigned int c =
-                  m_fe.system_to_component_index(i).first;
-
-              if (c == 1) // x-momentum
-              {
-                cell_rhs(i) -=
-                    fe_face_values.shape_value(i, q) *
-                    (p_w * normal[0] - tw_xx * normal[0] -
-                     tw_xy * normal[1]) *
-                    face_JxW;
-              } else if (c == 2) // y-momentum
-              {
-                cell_rhs(i) -=
-                    fe_face_values.shape_value(i, q) *
-                    (p_w * normal[1] - tw_xy * normal[0] -
-                     tw_yy * normal[1]) *
-                    face_JxW;
-              } else if (c == 4) // SA: ν̃ = 0 on wall (penalty)
-              {
-                constexpr double penalty = 1.0e6;
-                const double nu_tilde_w =
-                    face_solution_values[q](4) / rho_safe_w;
-                cell_rhs(i) -= penalty * fe_face_values.shape_value(i, q) *
-                               rho_w * nu_tilde_w * face_JxW;
-              }
-            }
-          }
-        } else if (boundary_id == 2) {
-          // --------------------------------------------------
-          // Far-field: Lax-Friedrichs numerical flux
-          // --------------------------------------------------
-          for (unsigned int q = 0; q < n_face_q_points; ++q) {
-            const double nx = fe_face_values.normal_vector(q)[0];
-            const double ny = fe_face_values.normal_vector(q)[1];
-
-            // External (freestream) state – velocity scaled by ramp factor.
-            // Thermodynamic state (rho, p, E_thermal) is held constant;
-            // only the kinetic part of E is ramped with the velocity.
-            const double u_ext = m_ramp_factor * m_u_inf;
-            const double v_ext = m_ramp_factor * m_v_inf;
-            const double E_ext = m_p_inf / ((gamma_gas - 1.0) * m_rho_inf)
-                                 + 0.5 * (u_ext * u_ext + v_ext * v_ext);
-            const double U_ext[4] = {m_rho_inf, m_rho_inf * u_ext,
-                                     m_rho_inf * v_ext,
-                                     m_rho_inf * E_ext};
-            const double p_ext = m_p_inf;
-            const double Vn_ext = u_ext * nx + v_ext * ny;
-
-            // Internal state
-            const double rho_int = face_solution_values[q](0);
-            const double rhou_int = face_solution_values[q](1);
-            const double rhov_int = face_solution_values[q](2);
-            const double rhoE_int = face_solution_values[q](3);
-
-            const double rho_int_safe = std::max(rho_int, 1.0e-12);
-            const double u_int = rhou_int / rho_int_safe;
-            const double v_int = rhov_int / rho_int_safe;
-
-            const double p_int = std::max(
-                (gamma_gas - 1.0) *
-                (rhoE_int -
-                 0.5 * rho_int * (u_int * u_int + v_int * v_int)),
-                1.0e-6 * m_p_inf);
-            const double Vn_int = u_int * nx + v_int * ny;
-
-            const double U_int[4] = {rho_int, rhou_int, rhov_int,
-                                     rhoE_int};
-
-            // Normal fluxes
-            const double F_ext_n[4] = {
-                U_ext[0] * Vn_ext, U_ext[1] * Vn_ext + p_ext * nx,
-                U_ext[2] * Vn_ext + p_ext * ny,
-                (U_ext[3] + p_ext) * Vn_ext};
-
-            const double F_int_n[4] = {
-                U_int[0] * Vn_int, U_int[1] * Vn_int + p_int * nx,
-                U_int[2] * Vn_int + p_int * ny,
-                (U_int[3] + p_int) * Vn_int};
-
-            // Maximum wave speed
-            const double a_int = std::sqrt(
-                std::max(gamma_gas * p_int / rho_int_safe, 1.0e-12));
-            const double lambda = std::abs(Vn_int) + a_int;
-
-            // Lax-Friedrichs flux
-            double H[4];
-            for (int c = 0; c < 4; ++c)
-              H[c] = 0.5 * (F_int_n[c] + F_ext_n[c]) -
-                     0.5 * lambda * (U_ext[c] - U_int[c]);
-
-            const double face_JxW = fe_face_values.JxW(q);
-
-            // SA far-field flux (ν̃_ext also ramped with velocity)
-            const double nt_ext = std::max(m_ramp_factor * m_nu_tilde_inf, 0.0);
-            const double nt_int = std::max(face_solution_values[q](4) /
-                                  std::max(rho_int, 1.0e-12), 0.0);
-            const double F_nt_ext = nt_ext * Vn_ext;
-            const double F_nt_int = nt_int * Vn_int;
-            const double H_nt =
-                0.5 * (F_nt_int + F_nt_ext) -
-                0.5 * lambda *
-                    (m_rho_inf * nt_ext - rho_int * nt_int);
-
-            for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-              const unsigned int comp =
-                  m_fe.system_to_component_index(i).first;
-
-              if (comp < 4) {
-                cell_rhs(i) -= H[comp] *
-                               fe_face_values.shape_value(i, q) *
-                               face_JxW;
-              } else if (comp == 4) {
-                cell_rhs(i) -= H_nt *
-                               fe_face_values.shape_value(i, q) *
-                               face_JxW;
-              }
-            }
-          }
-        }
-      }
-    }
+    assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs);
 
     cell->get_dof_indices(local_dof_indices);
-
     for (unsigned int i = 0; i < dofs_per_cell; ++i)
       m_system_rhs(local_dof_indices[i]) += cell_rhs(i);
+  }
+}
+
+// -----------------------------------------------------------------
+// Per-cell residual computation (used by both assembleResidual and
+// assembleLinearized for global FD Jacobian)
+// -----------------------------------------------------------------
+
+void CFD_LifeX::assembleResidualOnCell(
+    const dealii::DoFHandler<2>::active_cell_iterator& cell,
+    dealii::FEValues<2>& fe_values,
+    dealii::FEFaceValues<2>& fe_face_values,
+    dealii::Vector<double>& cell_rhs) {
+
+  const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+  const unsigned int n_q_points = fe_values.get_quadrature().size();
+
+  std::vector<dealii::Vector<double>> sol_v(
+      n_q_points, dealii::Vector<double>(5));
+  std::vector<std::vector<dealii::Tensor<1, 2>>> sol_g(
+      n_q_points, std::vector<dealii::Tensor<1, 2>>(5));
+  std::vector<dealii::Vector<double>> old_v(
+      n_q_points, dealii::Vector<double>(5));
+
+  fe_values.get_function_values(m_solution, sol_v);
+  fe_values.get_function_gradients(m_solution, sol_g);
+  fe_values.get_function_values(m_solution_old, old_v);
+
+  cell_rhs = 0;
+
+  for (unsigned int q = 0; q < n_q_points; ++q) {
+    const double rho   = sol_v[q](0);
+    const double rho_u = sol_v[q](1);
+    const double rho_v = sol_v[q](2);
+    const double rho_E = sol_v[q](3);
+    const double rho_safe = std::max(rho, 1.0e-12);
+    const double u = rho_u / rho_safe;
+    const double v = rho_v / rho_safe;
+    const double p = std::max(
+        (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v)),
+        1.0e-6 * m_p_inf);
+    const double JxW = fe_values.JxW(q);
+
+    // Mass term
+    if (m_dt > 0.0) {
+      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+        const unsigned int c = m_fe.system_to_component_index(i).first;
+        cell_rhs(i) += fe_values.shape_value(i, q)
+                       * (sol_v[q](c) - old_v[q](c)) / m_dt * JxW;
+      }
+    }
+
+    // Euler fluxes
+    const double fx[4] = {rho_u, rho_u*u + p, rho_v*u, u*(rho_E+p)};
+    const double fy[4] = {rho_v, rho_u*v, rho_v*v + p, v*(rho_E+p)};
+    for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+      const unsigned int c = m_fe.system_to_component_index(i).first;
+      if (c < 4)
+        cell_rhs(i) += (fe_values.shape_grad(i,q)[0]*fx[c] +
+                        fe_values.shape_grad(i,q)[1]*fy[c]) * JxW;
+    }
+
+    // Viscous flux
+    const auto &gr  = sol_g[q][0];
+    const auto &gru = sol_g[q][1];
+    const auto &grv = sol_g[q][2];
+    const auto &grE = sol_g[q][3];
+    const double du_dx = (gru[0] - u*gr[0]) / rho_safe;
+    const double du_dy = (gru[1] - u*gr[1]) / rho_safe;
+    const double dv_dx = (grv[0] - v*gr[0]) / rho_safe;
+    const double dv_dy = (grv[1] - v*gr[1]) / rho_safe;
+    const double div_u = du_dx + dv_dy;
+
+    const double nu_tilde = std::max(sol_v[q](4)/rho_safe, 0.0);
+    const double nu_lam = m_mu_inf / rho_safe;
+    const double chi = nu_tilde / std::max(nu_lam, 1.0e-20);
+    const double chi3 = chi*chi*chi;
+    const double f_v1 = chi3 / (chi3 + c_v1*c_v1*c_v1);
+    const double mu_t = rho * nu_tilde * f_v1;
+    const double h_cell = cell->diameter();
+    const double V_mag = std::sqrt(u*u + v*v);
+    const double mu_num = m_c_art_visc * rho * V_mag * h_cell;
+    const double mu_eff = m_mu_inf + mu_t + mu_num;
+
+    const double tau_xx = mu_eff*(2.0*du_dx - (2.0/3.0)*div_u);
+    const double tau_yy = mu_eff*(2.0*dv_dy - (2.0/3.0)*div_u);
+    const double tau_xy = mu_eff*(du_dy + dv_dx);
+
+    const double R_air = c_p_air*(gamma_gas-1.0)/gamma_gas;
+    const double T = p / (rho_safe*R_air);
+    const double dp_dx = (gamma_gas-1.0)*(grE[0] - 0.5*(u*u+v*v)*gr[0] - rho*(u*du_dx + v*dv_dx));
+    const double dp_dy = (gamma_gas-1.0)*(grE[1] - 0.5*(u*u+v*v)*gr[1] - rho*(u*du_dy + v*dv_dy));
+    const double dT_dx = (dp_dx - T*R_air*gr[0]) / (rho_safe*R_air);
+    const double dT_dy = (dp_dy - T*R_air*gr[1]) / (rho_safe*R_air);
+    const double k_eff = c_p_air*(m_mu_inf/m_Pr + mu_t/m_Pr_t);
+
+    const double vfx[4] = {0.0, tau_xx, tau_xy, u*tau_xx + v*tau_xy + k_eff*dT_dx};
+    const double vfy[4] = {0.0, tau_xy, tau_yy, u*tau_xy + v*tau_yy + k_eff*dT_dy};
+    for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+      const unsigned int c = m_fe.system_to_component_index(i).first;
+      if (c >= 1 && c <= 3)
+        cell_rhs(i) -= (fe_values.shape_grad(i,q)[0]*vfx[c] +
+                        fe_values.shape_grad(i,q)[1]*vfy[c]) * JxW;
+    }
+
+    // SA equation
+    const auto &grnt = sol_g[q][4];
+    const double dnt_dx = (grnt[0] - nu_tilde*gr[0]) / rho_safe;
+    const double dnt_dy = (grnt[1] - nu_tilde*gr[1]) / rho_safe;
+    const double omega_mag = std::abs(dv_dx - du_dy);
+    const double d_wall = computeDistanceToWall(fe_values.quadrature_point(q));
+    const double f_v2 = 1.0 - chi/(1.0 + chi*f_v1);
+    const double S_tilde = omega_mag + nu_tilde*f_v2/(kappa_sa*kappa_sa*d_wall*d_wall);
+    const double S_safe = std::max(S_tilde, 1.0e-20);
+    const double prod = c_b1*S_safe*nu_tilde;
+    const double r_arg = nu_tilde/(S_safe*kappa_sa*kappa_sa*d_wall*d_wall);
+    const double r_sa = std::min(r_arg, 10.0);
+    const double g_sa = r_sa + c_w2*(std::pow(r_sa,6.0) - r_sa);
+    const double g6 = std::pow(g_sa,6.0);
+    const double cw36 = std::pow(c_w3,6.0);
+    const double f_w = g_sa*std::pow((1.0+cw36)/(g6+cw36), 1.0/6.0);
+    const double dest = c_w1*f_w*(nu_tilde*nu_tilde)/(d_wall*d_wall);
+    const double diff_coeff = (nu_lam + nu_tilde)/sigma_sa;
+    const double gntsq = dnt_dx*dnt_dx + dnt_dy*dnt_dy;
+    const double cb2s = (c_b2/sigma_sa)*gntsq;
+    const double sa_source = (prod - dest + cb2s)*rho;
+    const double Vs = std::max(V_mag, 1.0e-12);
+    const double tau_SA = 1.0/(2.0*Vs/h_cell + 4.0*diff_coeff/(h_cell*h_cell));
+    const double R_SA = u*grnt[0] + v*grnt[1] - sa_source;
+
+    for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+      const unsigned int c = m_fe.system_to_component_index(i).first;
+      if (c == 4) {
+        const double rnt_q = sol_v[q](4);
+        cell_rhs(i) += (fe_values.shape_grad(i,q)[0]*u*rnt_q +
+                        fe_values.shape_grad(i,q)[1]*v*rnt_q) * JxW;
+        cell_rhs(i) -= diff_coeff*(fe_values.shape_grad(i,q)[0]*dnt_dx +
+                                   fe_values.shape_grad(i,q)[1]*dnt_dy) * JxW;
+        cell_rhs(i) += fe_values.shape_value(i,q)*sa_source * JxW;
+        const double vgp = u*fe_values.shape_grad(i,q)[0] + v*fe_values.shape_grad(i,q)[1];
+        cell_rhs(i) -= m_c_supg_sa*tau_SA*vgp*R_SA * JxW;
+      }
+    }
+  }
+
+  // Boundary faces
+  const unsigned int n_fq = fe_face_values.get_quadrature().size();
+  std::vector<dealii::Vector<double>> fv(n_fq, dealii::Vector<double>(5));
+  std::vector<std::vector<dealii::Tensor<1,2>>> fg(n_fq, std::vector<dealii::Tensor<1,2>>(5));
+
+  for (unsigned int f = 0; f < cell->n_faces(); ++f) {
+    if (!cell->face(f)->at_boundary()) continue;
+    fe_face_values.reinit(cell, f);
+    const auto bid = cell->face(f)->boundary_id();
+    fe_face_values.get_function_values(m_solution, fv);
+    fe_face_values.get_function_gradients(m_solution, fg);
+
+    if (bid == 1) { // Wall
+      for (unsigned int q = 0; q < n_fq; ++q) {
+        const double rw = std::max(fv[q](0), 1.0e-12);
+        const double uw = fv[q](1)/rw, vw = fv[q](2)/rw;
+        const double pw = std::max((gamma_gas-1.0)*(fv[q](3) - 0.5*fv[q](0)*(uw*uw+vw*vw)), 1.0e-6*m_p_inf);
+        const auto n = fe_face_values.normal_vector(q);
+        const double fjw = fe_face_values.JxW(q);
+        const double udx = (fg[q][1][0]-uw*fg[q][0][0])/rw;
+        const double udy = (fg[q][1][1]-uw*fg[q][0][1])/rw;
+        const double vdx = (fg[q][2][0]-vw*fg[q][0][0])/rw;
+        const double vdy = (fg[q][2][1]-vw*fg[q][0][1])/rw;
+        const double dvu = udx + vdy;
+        const double txx = m_mu_inf*(2.0*udx - (2.0/3.0)*dvu);
+        const double tyy = m_mu_inf*(2.0*vdy - (2.0/3.0)*dvu);
+        const double txy = m_mu_inf*(udy + vdx);
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          const unsigned int c = m_fe.system_to_component_index(i).first;
+          if (c == 1)
+            cell_rhs(i) -= fe_face_values.shape_value(i,q)*(pw*n[0]-txx*n[0]-txy*n[1])*fjw;
+          else if (c == 2)
+            cell_rhs(i) -= fe_face_values.shape_value(i,q)*(pw*n[1]-txy*n[0]-tyy*n[1])*fjw;
+          else if (c == 4) {
+            const double ntw = fv[q](4)/rw;
+            cell_rhs(i) -= 1.0e6*fe_face_values.shape_value(i,q)*fv[q](0)*ntw*fjw;
+          }
+        }
+      }
+    } else if (bid == 2) { // Far-field
+      for (unsigned int q = 0; q < n_fq; ++q) {
+        const double nx = fe_face_values.normal_vector(q)[0];
+        const double ny = fe_face_values.normal_vector(q)[1];
+        const double ue = m_ramp_factor*m_u_inf, ve = m_ramp_factor*m_v_inf;
+        const double Ee = m_p_inf/((gamma_gas-1.0)*m_rho_inf) + 0.5*(ue*ue+ve*ve);
+        const double Ue[4] = {m_rho_inf, m_rho_inf*ue, m_rho_inf*ve, m_rho_inf*Ee};
+        const double Vne = ue*nx + ve*ny;
+        const double ri = std::max(fv[q](0), 1.0e-12);
+        const double ui = fv[q](1)/ri, vi = fv[q](2)/ri;
+        const double pi = std::max((gamma_gas-1.0)*(fv[q](3)-0.5*ri*(ui*ui+vi*vi)), 1.0e-6*m_p_inf);
+        const double Vni = ui*nx + vi*ny;
+        const double Ui[4] = {fv[q](0), fv[q](1), fv[q](2), fv[q](3)};
+        const double Fe[4] = {Ue[0]*Vne, Ue[1]*Vne+m_p_inf*nx, Ue[2]*Vne+m_p_inf*ny, (Ue[3]+m_p_inf)*Vne};
+        const double Fi[4] = {Ui[0]*Vni, Ui[1]*Vni+pi*nx, Ui[2]*Vni+pi*ny, (Ui[3]+pi)*Vni};
+        const double ai = std::sqrt(std::max(gamma_gas*pi/ri, 1.0e-12));
+        const double lam = std::abs(Vni) + ai;
+        double H[4]; for (int c=0;c<4;++c) H[c]=0.5*(Fi[c]+Fe[c])-0.5*lam*(Ue[c]-Ui[c]);
+        const double fjw = fe_face_values.JxW(q);
+        const double nte = std::max(m_ramp_factor*m_nu_tilde_inf, 0.0);
+        const double nti = std::max(fv[q](4)/ri, 0.0);
+        const double Hnt = 0.5*(nti*Vni + nte*Vne) - 0.5*lam*(m_rho_inf*nte - ri*nti);
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          const unsigned int c = m_fe.system_to_component_index(i).first;
+          if (c < 4)
+            cell_rhs(i) -= H[c]*fe_face_values.shape_value(i,q)*fjw;
+          else if (c == 4)
+            cell_rhs(i) -= Hnt*fe_face_values.shape_value(i,q)*fjw;
+        }
+      }
+    }
   }
 }
 
@@ -781,7 +565,11 @@ double CFD_LifeX::computeDistanceToWall(const dealii::Point<2> &p) const {
 }
 
 // -----------------------------------------------------------------
-// Linearized system (Newton Jacobian)
+// Linearized system (Global FD Newton Jacobian)
+//
+// Key fix: perturb the GLOBAL DoF vector m_solution, then recompute
+// the cell residual. This correctly captures ∂G/∂(∇U) because
+// fe_values.get_function_gradients() sees the perturbed gradients.
 // -----------------------------------------------------------------
 
 void CFD_LifeX::assembleLinearized() {
@@ -790,7 +578,7 @@ void CFD_LifeX::assembleLinearized() {
         "[LifeX] Cannot linearize before assembly. Call assemble() first.");
   }
 
-  std::cout << "[LifeX] Assembling linearized system (Newton)..." << std::endl;
+  std::cout << "[LifeX] Assembling linearized system (Centered FD)..." << std::endl;
 
   m_system_matrix = 0.0;
 
@@ -809,417 +597,58 @@ void CFD_LifeX::assembleLinearized() {
           dealii::update_normal_vectors | dealii::update_JxW_values);
 
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
-  const unsigned int n_q_points = quadrature_formula.size();
 
   dealii::FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
   std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
 
-  // Solution at quadrature points
-  std::vector<dealii::Vector<double>> sol_values(n_q_points,
-                                                 dealii::Vector<double>(5));
-  std::vector<std::vector<dealii::Tensor<1, 2>>> sol_gradients(
-      n_q_points, std::vector<dealii::Tensor<1, 2>>(5));
-
-  // Face quadrature
-  const unsigned int n_face_q = face_quadrature_formula.size();
-  std::vector<dealii::Vector<double>> face_sol_values(
-      n_face_q, dealii::Vector<double>(5));
-  std::vector<std::vector<dealii::Tensor<1, 2>>> face_sol_gradients(
-      n_face_q, std::vector<dealii::Tensor<1, 2>>(5));
-
-  // Component-aware FD perturbation for a more stable numerical Jacobian.
-  const double fd_component_scale[5] = {1.0, 0.35, 0.35, 0.2, 0.1};
+  // FD perturbation scaling (component-aware)
   const double fd_component_floor[5] = {
       std::max(m_rho_inf, 1.0e-6),
       std::max(m_rho_inf * std::max(std::abs(m_u_inf), 1.0), 1.0e-6),
       std::max(m_rho_inf * std::max(std::abs(m_v_inf), 1.0), 1.0e-6),
       std::max(m_rho_inf * std::max(std::abs(m_E_inf), 1.0), 1.0e-6),
       std::max(m_rho_inf * std::max(std::abs(m_nu_tilde_inf), 1.0e-6), 1.0e-12)};
-  auto fd_delta_for_component = [&](const unsigned int k,
-                                    const double value) {
-    const double magnitude = std::max(std::abs(value), fd_component_floor[k]);
-    const double delta = m_fd_eps * fd_component_scale[k] * magnitude;
-    return std::max(delta, 1.0e-12);
+
+  auto fd_delta = [&](const unsigned int comp, const double value) {
+    const double magnitude = std::max(std::abs(value), fd_component_floor[comp]);
+    return std::max(m_fd_eps * magnitude, 1.0e-14);
   };
+
+  dealii::Vector<double> cell_rhs_plus(dofs_per_cell);
+  dealii::Vector<double> cell_rhs_minus(dofs_per_cell);
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     fe_values.reinit(cell);
+    cell->get_dof_indices(local_dof_indices);
     cell_matrix = 0;
 
-    fe_values.get_function_values(m_solution, sol_values);
-    fe_values.get_function_gradients(m_solution, sol_gradients);
+    // Centered Column-wise FD: perturb each local DoF in the global vector
+    // J = (R(u + eps) - R(u - eps)) / (2 eps)
+    for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+      const auto gj = local_dof_indices[j];
+      const unsigned int cj = m_fe.system_to_component_index(j).first;
+      const double eps = fd_delta(cj, m_solution(gj));
 
-    for (unsigned int q = 0; q < n_q_points; ++q) {
-      const double JxW = fe_values.JxW(q);
-      const double rho = sol_values[q](0);
-      const double rho_u = sol_values[q](1);
-      const double rho_v = sol_values[q](2);
-      const double rho_E = sol_values[q](3);
+      // Plus perturbation
+      m_solution(gj) += eps;
+      cell_rhs_plus = 0;
+      assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_plus);
 
-      const double rho_s = std::max(rho, 1.0e-12);
-      const double u = rho_u / rho_s;
-      const double v = rho_v / rho_s;
-      const double V2 = u * u + v * v;
-      const double p = std::max((gamma_gas - 1.0) * (rho_E - 0.5 * rho * V2),
-                                1.0e-6 * m_p_inf);
-      // ==========================================================
-      // Finite Difference Block Jacobian
-      // ==========================================================
-      // Instead of hard-coding the analytical frozen Jacobian, we
-      // compute the strong point-wise fluxes and source, perturb each
-      // conservative variable by m_fd_eps, and compute ΔFlux / ΔU.
+      // Minus perturbation
+      m_solution(gj) -= 2.0 * eps;
+      cell_rhs_minus = 0;
+      assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_minus);
 
-      // Lambda to compute (Flux_x, Flux_y, Source) given a state U and its gradients
-      auto computeLocalFluxes = [&](const dealii::Vector<double>& U,
-                                    const std::vector<dealii::Tensor<1, 2>>& grad_U,
-                                    std::vector<double>& Fx,
-                                    std::vector<double>& Fy,
-                                    std::vector<double>& S) {
-        
-        const double r  = std::max(U(0), 1.0e-12);
-        const double ru = U(1);
-        const double rv = U(2);
-        const double rE = U(3);
-        const double rnt= U(4);
+      // Restore
+      m_solution(gj) += eps;
 
-        const double u_vel = ru / r;
-        const double v_vel = rv / r;
-        const double Vsq = u_vel * u_vel + v_vel * v_vel;
-        const double pr = std::max((gamma_gas - 1.0) * (rE - 0.5 * r * Vsq),
-                                   1.0e-6 * m_p_inf);
-
-        // Euler Fluxes
-        Fx[0] = ru;                      Fy[0] = rv;
-        Fx[1] = ru * u_vel + pr;         Fy[1] = ru * v_vel;
-        Fx[2] = rv * u_vel;              Fy[2] = rv * v_vel + pr;
-        Fx[3] = u_vel * (rE + pr);       Fy[3] = v_vel * (rE + pr);
-        Fx[4] = u_vel * rnt;             Fy[4] = v_vel * rnt;
-
-        // Viscous components
-        const double dudx = (grad_U[1][0] - u_vel * grad_U[0][0]) / r;
-        const double dudy = (grad_U[1][1] - u_vel * grad_U[0][1]) / r;
-        const double dvdx = (grad_U[2][0] - v_vel * grad_U[0][0]) / r;
-        const double dvdy = (grad_U[2][1] - v_vel * grad_U[0][1]) / r;
-        const double divu = dudx + dvdy;
-        const double omegamag = std::abs(dvdx - dudy);
-
-        const double nt = std::max(rnt / r, 0.0);
-        const double nu_lam = m_mu_inf / r;
-        const double chi = nt / std::max(nu_lam, 1.0e-20);
-        const double chi3 = chi * chi * chi;
-        const double f_v1 = chi3 / (chi3 + c_v1 * c_v1 * c_v1);
-        const double mu_turb = r * nt * f_v1;
-
-        const double h_cell = cell->diameter();
-        const double Vmag = std::sqrt(Vsq);
-        const double mu_num = m_c_art_visc * r * Vmag * h_cell;
-        const double mueff = m_mu_inf + mu_turb + mu_num;
-
-        const double txx = mueff * (2.0 * dudx - (2.0 / 3.0) * divu);
-        const double tyy = mueff * (2.0 * dvdy - (2.0 / 3.0) * divu);
-        const double txy = mueff * (dudy + dvdx);
-
-        const double R_air = c_p_air * (gamma_gas - 1.0) / gamma_gas;
-        const double temp = pr / (r * R_air);
-        const double dpdx = (gamma_gas - 1.0) * (grad_U[3][0] - 0.5 * Vsq * grad_U[0][0] - r * (u_vel * dudx + v_vel * dvdx));
-        const double dpdy = (gamma_gas - 1.0) * (grad_U[3][1] - 0.5 * Vsq * grad_U[0][1] - r * (u_vel * dudy + v_vel * dvdy));
-        const double dTdx = (dpdx - temp * R_air * grad_U[0][0]) / (r * R_air);
-        const double dTdy = (dpdy - temp * R_air * grad_U[0][1]) / (r * R_air);
-        const double keff = c_p_air * (m_mu_inf / m_Pr + mu_turb / m_Pr_t);
-
-        Fx[1] -= txx;                            Fy[1] -= txy;
-        Fx[2] -= txy;                            Fy[2] -= tyy;
-        Fx[3] -= (u_vel * txx + v_vel * txy + keff * dTdx); Fy[3] -= (u_vel * txy + v_vel * tyy + keff * dTdy);
-
-        // SA Equation (Component 4)
-        const double dntdx = (grad_U[4][0] - nt * grad_U[0][0]) / r;
-        const double dntdy = (grad_U[4][1] - nt * grad_U[0][1]) / r;
-        const double diffcoeff = (nu_lam + nt) / sigma_sa;
-        Fx[4] -= diffcoeff * dntdx;
-        Fy[4] -= diffcoeff * dntdy;
-
-        const double d_wall = computeDistanceToWall(fe_values.quadrature_point(q));
-        const double f_v2 = 1.0 - chi / (1.0 + chi * f_v1);
-        const double Stilde = omegamag + nt * f_v2 / (kappa_sa * kappa_sa * d_wall * d_wall);
-        const double Stilde_safe = std::max(Stilde, 1.0e-20);
-
-        const double prod = c_b1 * Stilde_safe * nt;
-        const double r_arg = nt / (Stilde_safe * kappa_sa * kappa_sa * d_wall * d_wall);
-        const double r_sa = std::min(r_arg, 10.0);
-        const double g_sa = r_sa + c_w2 * (std::pow(r_sa, 6.0) - r_sa);
-        const double f_w = g_sa * std::pow((1.0 + std::pow(c_w3, 6.0)) / (std::pow(g_sa, 6.0) + std::pow(c_w3, 6.0)), 1.0/6.0);
-        const double dest = c_w1 * f_w * (nt * nt) / (d_wall * d_wall);
-        const double cross = (c_b2 / sigma_sa) * (dntdx * dntdx + dntdy * dntdy);
-        
-        const double source_sa = (prod - dest + cross) * r;
-
-        // Clear sources
-        for (int c = 0; c < 5; ++c) S[c] = 0.0;
-        S[4] = source_sa;
-        
-        // Return scaling factors used for SUPG externally
-        const double tau_sa = 1.0 / (2.0 * std::max(Vmag, 1.0e-12) / h_cell +
-                       4.0 * diffcoeff / (h_cell * h_cell));
-        const double r_sa_residual =
-          u_vel * grad_U[4][0] + v_vel * grad_U[4][1] - source_sa;
-        return std::make_pair(tau_sa, r_sa_residual);
-      };
-
-      // Storage for base and perturbed states
-      std::vector<double> Fx_base(5), Fy_base(5), S_base(5);
-      std::vector<double> Fx_pert(5), Fy_pert(5), S_pert(5);
-      
-      double tau_base, R_SA_base;
-      auto base_res = computeLocalFluxes(sol_values[q], sol_gradients[q], Fx_base, Fy_base, S_base);
-      tau_base = base_res.first;
-      R_SA_base = base_res.second;
-
-      // Compute directional derivatives wrt the 5 conservative variables using FD
-      const double u_base = sol_values[q](1) / std::max(sol_values[q](0), 1.0e-12);
-      const double v_base = sol_values[q](2) / std::max(sol_values[q](0), 1.0e-12);
-
-      for (unsigned int k = 0; k < 5; ++k) {
-        dealii::Vector<double> U_pert = sol_values[q];
-        const double delta = fd_delta_for_component(k, U_pert(k));
-        U_pert(k) += delta;
-
-        double tau_pert, R_SA_pert;
-        auto pert_res = computeLocalFluxes(U_pert, sol_gradients[q], Fx_pert, Fy_pert, S_pert);
-        tau_pert = pert_res.first;
-        R_SA_pert = pert_res.second;
-
-        // Numerical derivatives: ∂F/∂U_k ≈ (F(U+Δ) - F(U))/Δ
-        std::vector<double> dFx_dU(5), dFy_dU(5), dS_dU(5);
-        for (unsigned int c = 0; c < 5; ++c) {
-          dFx_dU[c] = (Fx_pert[c] - Fx_base[c]) / delta;
-          dFy_dU[c] = (Fy_pert[c] - Fy_base[c]) / delta;
-          dS_dU[c]  = (S_pert[c] - S_base[c]) / delta;
-        }
-        
-        const double dTau_dU  = (tau_pert - tau_base) / delta;
-        const double dRSA_dU  = (R_SA_pert - R_SA_base) / delta;
-        
-        // Distribute to the cell matrix block for variable k affecting equation component c
-        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-          const unsigned int ci = m_fe.system_to_component_index(i).first;
-          // The independent variable perturbed is k. We must map this to the j-th test function component
-          for (unsigned int j = 0; j < dofs_per_cell; ++j) {
-            const unsigned int cj = m_fe.system_to_component_index(j).first;
-            if (cj == k) {
-              
-              double val = 0.0;
-              
-              // Standard flux term: ∂F/∂U_k · ∇φ_i
-              val += (fe_values.shape_grad(i, q)[0] * dFx_dU[ci] + 
-                      fe_values.shape_grad(i, q)[1] * dFy_dU[ci]) * fe_values.shape_value(j, q);
-              
-              // Standard source term: R includes +φ·S, so Jacobian includes +∂S/∂U
-              val += dS_dU[ci] * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
-              
-              // SUPG terms for component 4 (Spalart Allmaras)
-              if (ci == 4) {
-                 const double v_dot_grad_phi_i = u_base * fe_values.shape_grad(i, q)[0] + 
-                                                 v_base * fe_values.shape_grad(i, q)[1];
-                 // R includes -SUPG, so Jacobian includes -∂(SUPG)/∂U
-                 val -= m_c_supg_sa * (dTau_dU * R_SA_base + tau_base * dRSA_dU) * 
-                        v_dot_grad_phi_i * fe_values.shape_value(j, q);
-              }
-              
-              // Approximate diagonal viscous Jacobian
-              if (ci == cj) {
-                  const double rho_val = std::max(sol_values[q](0), 1.0e-12);
-                  const double nu_kin = m_mu_inf / rho_val;
-                  const double nt_val = std::max(sol_values[q](4) / rho_val, 0.0);
-                  const double chi_j = nt_val / std::max(nu_kin, 1.0e-20);
-                  const double chi3_j = chi_j * chi_j * chi_j;
-                  const double fv1_j = chi3_j / (chi3_j + c_v1 * c_v1 * c_v1);
-                  const double mu_t_val = rho_val * nt_val * fv1_j;
-                  const double mu_eff_val = m_mu_inf + mu_t_val;
-
-                  if (ci == 1 || ci == 2) {
-                      // Momentum: viscous diffusion ν_eff · ∇φ·∇φ
-                      val += (mu_eff_val / rho_val) *
-                             (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
-                  } else if (ci == 3) {
-                      // Energy: thermal diffusion  k_eff/(ρ·c_v) · ∇φ·∇φ
-                      const double k_eff_val = c_p_air * (m_mu_inf / m_Pr + mu_t_val / m_Pr_t);
-                      const double c_v = c_p_air / gamma_gas;
-                      val += (k_eff_val / (rho_val * c_v)) *
-                             (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
-                  } else if (ci == 4) {
-                      const double diffc = (nu_kin + nt_val) / sigma_sa;
-                      val += diffc * (fe_values.shape_grad(i, q) * fe_values.shape_grad(j, q));
-                  }
-                  // Physical time stepping: add M/Δt diagonal mass term (implicit Euler)
-                  val += (1.0 / m_dt) * fe_values.shape_value(i, q) * fe_values.shape_value(j, q);
-              }
-              
-              cell_matrix(i, j) += val * JxW;
-            }
-          }
-        }
-      }
-    }
-
-    // ==============================================================
-    // Boundary face Jacobian
-    // ==============================================================
-    for (unsigned int f = 0; f < cell->n_faces();
-         ++f) {
-      if (cell->face(f)->at_boundary()) {
-        fe_face_values.reinit(cell, f);
-
-        const dealii::types::boundary_id bid = cell->face(f)->boundary_id();
-
-        fe_face_values.get_function_values(m_solution, face_sol_values);
-        fe_face_values.get_function_gradients(m_solution,
-                                              face_sol_gradients);
-
-        if (bid == 1) {
-          // ==========================================================
-          // Wall Boundary Jacobian (Finite Difference)
-          // ==========================================================
-          auto computeWallFluxes = [&](const dealii::Vector<double>& U_f,
-                                       const dealii::Tensor<1, 2>& n,
-                                       std::vector<double>& F_n) {
-            const double r = std::max(U_f(0), 1.0e-12);
-            const double ru = U_f(1), rv = U_f(2), rE = U_f(3);
-            const double u_vel = ru / r, v_vel = rv / r;
-            const double Vsq = u_vel * u_vel + v_vel * v_vel;
-            const double pr = std::max((gamma_gas - 1.0) * (rE - 0.5 * r * Vsq),
-                                       1.0e-6 * m_p_inf);
-            
-            F_n[0] = 0.0;
-            F_n[1] = pr * n[0];
-            F_n[2] = pr * n[1];
-            F_n[3] = 0.0;
-            F_n[4] = 0.0;
-          };
-
-          for (unsigned int q = 0; q < n_face_q; ++q) {
-            const dealii::Tensor<1, 2> n = fe_face_values.normal_vector(q);
-            const double fJxW = fe_face_values.JxW(q);
-
-            std::vector<double> Fn_base(5), Fn_pert(5);
-            computeWallFluxes(face_sol_values[q], n, Fn_base);
-
-            for (unsigned int k = 0; k < 5; ++k) {
-              dealii::Vector<double> U_pert = face_sol_values[q];
-              const double delta = fd_delta_for_component(k, U_pert(k));
-              U_pert(k) += delta;
-
-              computeWallFluxes(U_pert, n, Fn_pert);
-
-              std::vector<double> dFn_dU(5);
-              for (int c = 0; c < 5; ++c) dFn_dU[c] = (Fn_pert[c] - Fn_base[c]) / delta;
-
-              for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-                const unsigned int ci = m_fe.system_to_component_index(i).first;
-                for (unsigned int j = 0; j < dofs_per_cell; ++j) {
-                  const unsigned int cj = m_fe.system_to_component_index(j).first;
-                  if (cj == k) {
-                    double val = 0.0;
-                    if (ci == 1 || ci == 2) {
-                      val += fe_face_values.shape_value(i, q) * dFn_dU[ci] * fe_face_values.shape_value(j, q);
-                    }
-                    if ((ci == 1 || ci == 2) && ci == cj) {
-                      val += m_mu_inf * (fe_face_values.shape_grad(i, q) * fe_face_values.shape_grad(j, q));
-                    }
-                    if (ci == 4 && cj == 4) {
-                      constexpr double penalty = 1.0e6;
-                      val += penalty * fe_face_values.shape_value(i, q) * fe_face_values.shape_value(j, q);
-                    }
-                    cell_matrix(i, j) += val * fJxW;
-                  }
-                }
-              }
-            }
-          }
-        } else if (bid == 2) {
-          // ==========================================================
-          // Far-Field Boundary Jacobian (Finite Difference Lax-Friedrichs)
-          // ==========================================================
-          auto computeLaxFriedrichsFluxes = [&](const dealii::Vector<double>& U_int,
-                                                const dealii::Tensor<1, 2>& n,
-                                                std::vector<double>& F_n) {
-            const double r_in = std::max(U_int(0), 1.0e-12);
-            const double u_in = U_int(1) / r_in, v_in = U_int(2) / r_in;
-            const double Vsq_in = u_in * u_in + v_in * v_in;
-            const double p_in = std::max((gamma_gas - 1.0) * (U_int(3) - 0.5 * r_in * Vsq_in),
-                                        1.0e-6 * m_p_inf);
-            const double H_in = (U_int(3) + p_in) / r_in;
-            const double Vn_in = u_in * n[0] + v_in * n[1];
-            const double a_in = std::sqrt(std::max(gamma_gas * p_in / r_in, 1.0e-12));
-            const double lambda_in = std::abs(Vn_in) + a_in;
-
-            double F_int[5] = {
-              r_in * Vn_in,
-              r_in * u_in * Vn_in + p_in * n[0],
-              r_in * v_in * Vn_in + p_in * n[1],
-              r_in * H_in * Vn_in,
-              std::max(U_int(4), 0.0) * Vn_in
-            };
-
-            // Apply ramp factor to velocity components of the far-field state
-            const double u_ext_r = m_ramp_factor * m_u_inf;
-            const double v_ext_r = m_ramp_factor * m_v_inf;
-            const double E_ext_r = m_p_inf / ((gamma_gas - 1.0) * m_rho_inf)
-                                   + 0.5 * (u_ext_r * u_ext_r + v_ext_r * v_ext_r);
-            const double U_ext[5] = { m_rho_inf, m_rho_inf * u_ext_r, m_rho_inf * v_ext_r,
-                                      m_rho_inf * E_ext_r, std::max(m_rho_inf * m_nu_tilde_inf, 0.0) };
-            const double Vn_ext = u_ext_r * n[0] + v_ext_r * n[1];
-            const double H_ext = (E_ext_r + m_p_inf / m_rho_inf);
-            const double a_ext = std::sqrt(gamma_gas * m_p_inf / m_rho_inf);
-            const double lambda_ext = std::abs(Vn_ext) + a_ext;
-
-            double F_ext[5] = {
-              U_ext[0] * Vn_ext,
-              U_ext[1] * Vn_ext + m_p_inf * n[0],
-              U_ext[2] * Vn_ext + m_p_inf * n[1],
-              U_ext[0] * H_ext * Vn_ext,
-              U_ext[4] * Vn_ext
-            };
-
-            const double lambda = std::max(lambda_in, lambda_ext);
-            for (int c = 0; c < 5; ++c) {
-              F_n[c] = 0.5 * (F_int[c] + F_ext[c]) - 0.5 * lambda * (U_ext[c] - U_int(c));
-            }
-          };
-
-          for (unsigned int q = 0; q < n_face_q; ++q) {
-            const dealii::Tensor<1, 2> n = fe_face_values.normal_vector(q);
-            const double fJxW = fe_face_values.JxW(q);
-
-            std::vector<double> Fn_base(5), Fn_pert(5);
-            computeLaxFriedrichsFluxes(face_sol_values[q], n, Fn_base);
-
-            for (unsigned int k = 0; k < 5; ++k) {
-              dealii::Vector<double> U_pert = face_sol_values[q];
-              const double delta = fd_delta_for_component(k, U_pert(k));
-              U_pert(k) += delta;
-
-              computeLaxFriedrichsFluxes(U_pert, n, Fn_pert);
-
-              std::vector<double> dFn_dU(5);
-              for (int c = 0; c < 5; ++c) dFn_dU[c] = (Fn_pert[c] - Fn_base[c]) / delta;
-
-              for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-                const unsigned int ci = m_fe.system_to_component_index(i).first;
-                for (unsigned int j = 0; j < dofs_per_cell; ++j) {
-                  const unsigned int cj = m_fe.system_to_component_index(j).first;
-                  if (cj == k) {
-                    cell_matrix(i, j) += fe_face_values.shape_value(i, q) * dFn_dU[ci] * fe_face_values.shape_value(j, q) * fJxW;
-                  }
-                }
-              }
-            }
-          }
-        }
+      // Fill column j of the cell Jacobian
+      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+        cell_matrix(i, j) = (cell_rhs_plus(i) - cell_rhs_minus(i)) / (2.0 * eps);
       }
     }
 
     // Scatter local → global
-    cell->get_dof_indices(local_dof_indices);
     for (unsigned int i = 0; i < dofs_per_cell; ++i)
       for (unsigned int j = 0; j < dofs_per_cell; ++j)
         m_system_matrix.add(local_dof_indices[i], local_dof_indices[j],
@@ -1242,18 +671,8 @@ void CFD_LifeX::solve() {
   }
 
   // ------------------------------------------------------------------
-  // Time-stepping parameters (can be overridden via parameters)
+  // Read parameters
   // ------------------------------------------------------------------
-  const std::string dt_str = getParameter("dt");
-  if (!dt_str.empty()) m_dt = std::stod(dt_str);
-
-  const std::string t_ramp_str = getParameter("t_ramp");
-  if (!t_ramp_str.empty()) m_t_ramp = std::stod(t_ramp_str);
-
-  const std::string t_end_str = getParameter("t_end");
-  // If t_end not set, simulate until ramp is done + a small steady tail
-  const double t_end = t_end_str.empty() ? m_t_ramp : std::stod(t_end_str);
-
   const std::string max_iter_str = getParameter("newton_max_iter");
   if (!max_iter_str.empty())
     m_max_newton_iterations = static_cast<unsigned int>(std::stoi(max_iter_str));
@@ -1264,31 +683,19 @@ void CFD_LifeX::solve() {
   const std::string fd_eps_str = getParameter("fd_eps");
   if (!fd_eps_str.empty()) m_fd_eps = std::stod(fd_eps_str);
 
-  // Line-search and Newton stabilization knobs
-  double ls_eta = 0.98;                  // require at least 2% reduction
-  double growth_trigger = 1.02;          // residual growth threshold
-  unsigned int growth_limit = 3;         // consecutive growths before dt cut
-  double cap_rho_rel = 0.05;             // max |delta rho| / rho_inf
-  double cap_mom_rel = 0.10;             // max |delta rho*u| / (rho_inf*V_inf)
-  double cap_E_rel = 0.10;               // max |delta rhoE| / (rho_inf*E_inf)
-  double cap_sa_rel = 0.20;              // max |delta rho*nu_tilde| / (rho_inf*nu_tilde_inf)
+  // PTC parameters
+  const std::string cfl_start_str = getParameter("ptc_cfl_start");
+  if (!cfl_start_str.empty()) m_ptc_cfl = std::stod(cfl_start_str);
 
-  const std::string ls_eta_str = getParameter("newton_ls_eta");
-  if (!ls_eta_str.empty()) ls_eta = std::stod(ls_eta_str);
-  const std::string growth_trigger_str = getParameter("newton_growth_trigger");
-  if (!growth_trigger_str.empty()) growth_trigger = std::stod(growth_trigger_str);
-  const std::string growth_limit_str = getParameter("newton_growth_limit");
-  if (!growth_limit_str.empty()) growth_limit = static_cast<unsigned int>(std::stoi(growth_limit_str));
-  const std::string cap_rho_rel_str = getParameter("newton_cap_rho_rel");
-  if (!cap_rho_rel_str.empty()) cap_rho_rel = std::stod(cap_rho_rel_str);
-  const std::string cap_mom_rel_str = getParameter("newton_cap_mom_rel");
-  if (!cap_mom_rel_str.empty()) cap_mom_rel = std::stod(cap_mom_rel_str);
-  const std::string cap_E_rel_str = getParameter("newton_cap_E_rel");
-  if (!cap_E_rel_str.empty()) cap_E_rel = std::stod(cap_E_rel_str);
-  const std::string cap_sa_rel_str = getParameter("newton_cap_sa_rel");
-  if (!cap_sa_rel_str.empty()) cap_sa_rel = std::stod(cap_sa_rel_str);
+  const std::string cfl_max_str = getParameter("ptc_cfl_max");
+  if (!cfl_max_str.empty()) m_ptc_cfl_max = std::stod(cfl_max_str);
 
-  // How often to write VTU output (every N time steps)
+  const std::string cfl_growth_str = getParameter("ptc_cfl_growth");
+  if (!cfl_growth_str.empty()) m_ptc_cfl_growth = std::stod(cfl_growth_str);
+
+  const unsigned int max_ptc_steps = 500;
+
+  // How often to write VTU output
   const std::string out_freq_str = getParameter("output_freq");
   const unsigned int output_freq = out_freq_str.empty() ? 10
                                    : static_cast<unsigned int>(std::stoi(out_freq_str));
@@ -1299,38 +706,44 @@ void CFD_LifeX::solve() {
   if (!std::filesystem::exists(outputDir))
     std::filesystem::create_directories(outputDir);
 
-  std::cout << "[LifeX] Starting unsteady simulation:" << std::endl
-            << "        dt      = " << m_dt << " s" << std::endl
-            << "        t_ramp  = " << m_t_ramp << " s" << std::endl
-            << "        t_end   = " << t_end << " s" << std::endl
-            << "        steps   = " << static_cast<unsigned int>(t_end / m_dt) << std::endl
-            << "        fd_eps  = " << m_fd_eps << std::endl
-            << "        ls_eta  = " << ls_eta << std::endl;
+  // ------------------------------------------------------------------
+  // Compute h_min (minimum cell diameter) for CFL-based dt
+  // ------------------------------------------------------------------
+  m_h_min = std::numeric_limits<double>::max();
+  for (const auto &cell : m_dof_handler.active_cell_iterators())
+    m_h_min = std::min(m_h_min, cell->diameter());
+
+  // Reference wave speed
+  const double a_inf = std::sqrt(gamma_gas * m_p_inf / m_rho_inf);
+  const double wave_speed_ref = m_V_inf + a_inf;
+
+  // Full freestream from the start (PTC handles convergence, no ramp needed)
+  m_ramp_factor = 1.0;
+
+  std::cout << "[LifeX] Starting Pseudo-Transient Continuation (PTC):" << std::endl
+            << "        h_min     = " << m_h_min << " m" << std::endl
+            << "        V_inf     = " << m_V_inf << " m/s" << std::endl
+            << "        a_inf     = " << a_inf << " m/s" << std::endl
+            << "        CFL_start = " << m_ptc_cfl << std::endl
+            << "        CFL_max   = " << m_ptc_cfl_max << std::endl
+            << "        CFL_grow  = " << m_ptc_cfl_growth << std::endl
+            << "        fd_eps    = " << m_fd_eps << std::endl
+            << "        max_steps = " << max_ptc_steps << std::endl;
 
   unsigned int time_step = 0;
-  double current_time = 0.0;
 
-  // Allocate old-solution vector (used in assembleResidual for the mass term)
+  // Allocate old-solution vector
   m_solution_old.reinit(m_dof_handler.n_dofs());
 
-  while (current_time < t_end - 1.0e-12 * m_dt) {
-    current_time += m_dt;
+  while (time_step < max_ptc_steps) {
     ++time_step;
 
-    // ------------------------------------------------------------------
-    // Update ramp factor: smooth C1 ramp  f(t) = 3s² − 2s³,  s = t/t_ramp
-    // This is the smoothstep function: zero derivative at both endpoints.
-    // ------------------------------------------------------------------
-    if (m_t_ramp > 0.0 && current_time < m_t_ramp) {
-      const double s = current_time / m_t_ramp;
-      m_ramp_factor = s * s * (3.0 - 2.0 * s);   // smoothstep
-    } else {
-      m_ramp_factor = 1.0;
-    }
+    // CFL-based pseudo-time step
+    m_dt = m_ptc_cfl * m_h_min / wave_speed_ref;
 
-    std::cout << "\n[LifeX] ── Time step " << time_step
-              << "  t = " << current_time << " s"
-              << "  ramp = " << m_ramp_factor << std::endl;
+    std::cout << "\n[LifeX] ── PTC step " << time_step
+              << "  CFL = " << m_ptc_cfl
+              << "  dt_pseudo = " << m_dt << " s" << std::endl;
 
     // Save U^n as the previous solution for the mass term
     m_solution_old = m_solution;
@@ -1457,7 +870,7 @@ void CFD_LifeX::solve() {
           std::cout << "[LifeX]   DIAG: |δU|_" << cn[c] << " = " << std::sqrt(comp_upd_l2[c]) << std::endl;
       }
 
-      double omega = 0.1;  // Conservative initial step
+      double omega = 1.0;  // Full initial step
 
       dealii::Vector<double> solution_backup = m_solution;
       bool accepted = false;
@@ -1562,21 +975,32 @@ void CFD_LifeX::solve() {
     if (force_time_step_retry)
       time_step_converged = false;
 
+    // ------------------------------------------------------------------
+    // CFL ramping based on Newton convergence
+    // ------------------------------------------------------------------
+    if (time_step_converged) {
+      m_ptc_cfl = std::min(m_ptc_cfl * m_ptc_cfl_growth, m_ptc_cfl_max);
+      std::cout << "[LifeX]   CFL increased to " << m_ptc_cfl << std::endl;
+    }
+
     if (!time_step_converged) {
+      double failed_cfl = m_ptc_cfl;
+      // Reduce CFL on failure
+      m_ptc_cfl = std::max(m_ptc_cfl / 4.0, 1.0e-4);
+
       std::cerr << "\n[LifeX] ╔══════════════════════════════════════════════════════╗" << std::endl;
-      std::cerr << "[LifeX] ║  Newton did NOT converge at time step " << time_step
-                << " (t = " << current_time << " s)" << std::endl;
+      std::cerr << "[LifeX] ║  Newton did NOT converge at PTC step " << time_step
+                << " (CFL = " << failed_cfl << ")" << std::endl;
       std::cerr << "[LifeX] ╠══════════════════════════════════════════════════════╣" << std::endl;
       std::cerr << "[LifeX] ║  Final |R| = " << residual_norm
                 << "   |R|/|R₀| = " << residual_norm / std::max(initial_residual_norm, 1e-30) << std::endl;
 
-      // ── Per-component residual breakdown ──
+      // Per-component residual breakdown
       {
         std::vector<std::string> comp_names = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
         std::vector<double> comp_l2(5, 0.0);
         std::vector<double> comp_linf(5, 0.0);
         std::vector<dealii::types::global_dof_index> local_dof_indices(m_fe.dofs_per_cell);
-
         for (const auto &cell : m_dof_handler.active_cell_iterators()) {
           cell->get_dof_indices(local_dof_indices);
           for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
@@ -1586,50 +1010,31 @@ void CFD_LifeX::solve() {
             comp_linf[comp] = std::max(comp_linf[comp], std::abs(val));
           }
         }
-
         std::cerr << "[LifeX] ║  Per-component residual:" << std::endl;
-        for (int c = 0; c < 5; ++c) {
+        for (int c = 0; c < 5; ++c)
           std::cerr << "[LifeX] ║    " << comp_names[c]
                     << ": L2 = " << std::sqrt(comp_l2[c])
                     << "  Linf = " << comp_linf[c] << std::endl;
-        }
       }
 
-      // ── Jacobian diagonal statistics ──
-      {
-        double diag_min = std::numeric_limits<double>::max();
-        double diag_max = 0.0;
-        double diag_sum = 0.0;
-        unsigned int n_zero_diag = 0;
-        const unsigned int n = m_system_matrix.m();
-
-        for (unsigned int row = 0; row < n; ++row) {
-          const double d = m_system_matrix.diag_element(row);
-          const double ad = std::abs(d);
-          diag_sum += ad;
-          if (ad < diag_min) diag_min = ad;
-          if (ad > diag_max) diag_max = ad;
-          if (ad < 1.0e-30) ++n_zero_diag;
-        }
-
-        std::cerr << "[LifeX] ║  Jacobian diagonal stats:" << std::endl;
-        std::cerr << "[LifeX] ║    |diag|_min = " << diag_min
-                  << "  |diag|_max = " << diag_max << std::endl;
-        std::cerr << "[LifeX] ║    |diag|_avg = " << diag_sum / std::max(n, 1u)
-                  << "  zero_diags = " << n_zero_diag << std::endl;
-        std::cerr << "[LifeX] ║    cond_diag ≈ " << diag_max / std::max(diag_min, 1e-30) << std::endl;
-      }
-
+      std::cerr << "[LifeX] ║  CFL reduced to " << m_ptc_cfl << std::endl;
       std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
 
-      // Force advance with last computed solution (no rollback)
-      std::cerr << "[LifeX] Advancing with non-converged solution.\n" << std::endl;
+      // Rollback solution on failure, unless we hit the extreme minimum CFL
+      if (failed_cfl <= 1.0e-4 * 1.01) {
+        std::cerr << "[LifeX] -> Minimum CFL reached. Forcing advance with unconverged solution." << std::endl;
+        time_step_converged = true; // Hack to force advance without increasing CFL
+        m_ptc_cfl = 1.0e-4; // Keep it low
+      } else {
+        m_solution = m_solution_old;
+        assembleResidual();
+      }
     }
 
     // ------------------------------------------------------------------
     // Output: write VTU every output_freq steps and at the final step
     // ------------------------------------------------------------------
-    if (time_step % output_freq == 0 || current_time + m_dt > t_end) {
+    if (time_step_converged && (time_step % output_freq == 0 || time_step == max_ptc_steps)) {
       // Write time-series VTU
       dealii::DataOut<2> data_out;
       data_out.attach_dof_handler(m_dof_handler);
@@ -1683,8 +1088,8 @@ void CFD_LifeX::solve() {
 
   m_solved   = true;
   m_assembled = true;
-  std::cout << "\n[LifeX] Unsteady simulation complete. "
-            << time_step << " time steps, t_final = " << current_time << " s." << std::endl;
+  std::cout << "\n[LifeX] PTC simulation complete. "
+            << time_step << " pseudo-time steps, final CFL = " << m_ptc_cfl << std::endl;
 }
 
 // -----------------------------------------------------------------

@@ -84,8 +84,11 @@ private:
   // Numerical Jacobian parameter
   double m_fd_eps = 1.0e-7;  ///< Finite difference step size
   
-  // Pseudo-time stepping CFL for Jacobian damping (ramped by Newton solver)
-  double m_cfl_pseudo = 1.0;  ///< CFL number for pseudo-time stepping
+  // Pseudo-Transient Continuation (PTC) parameters
+  double m_ptc_cfl = 1.0;         ///< Current CFL for PTC
+  double m_ptc_cfl_max = 1.0e4;   ///< Max CFL (effectively steady-state)
+  double m_ptc_cfl_growth = 2.0;  ///< CFL growth factor on Newton convergence
+  double m_h_min = 1.0;           ///< Minimum cell diameter (computed from mesh)
 
   // Physical constants for viscous / SA model
   // --- OLD PARAMETER (High Reynolds number case: Re ~ 5*10^6) ---
@@ -129,12 +132,20 @@ private:
 
   /**
    * @brief Assemble the FEM residual (RHS) from current m_solution.
-   *
-   * This is the core residual assembly extracted from assemble() so it
-   * can be called repeatedly inside the Newton loop without re-reading
-   * the mesh.
    */
   void assembleResidual();
+
+  /**
+   * @brief Compute the cell-level residual vector for a single cell.
+   *
+   * Reads from m_solution, m_solution_old, m_dt, m_ramp_factor.
+   * fe_values must already be reinit'd to the cell.
+   */
+  void assembleResidualOnCell(
+      const dealii::DoFHandler<2>::active_cell_iterator& cell,
+      dealii::FEValues<2>& fe_values,
+      dealii::FEFaceValues<2>& fe_face_values,
+      dealii::Vector<double>& cell_rhs);
 };
 
 #endif // CFD_LIFEX_HPP
