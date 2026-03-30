@@ -54,6 +54,7 @@ private:
   // Newton iteration parameters
   unsigned int m_max_newton_iterations = 200;
   double m_newton_tolerance = 1.0e-4;
+  double m_newton_abs_tolerance = 5.0;
 
   // deal.II FEM infrastructure
   dealii::Triangulation<2> m_triangulation;
@@ -74,6 +75,10 @@ private:
   double m_p_inf = 0.0;
   double m_E_inf = 0.0;
   double m_alpha_deg = 0.0;
+
+  // Boundary IDs from Gmsh/deal.II
+  unsigned int m_wall_boundary_id = 1;
+  unsigned int m_farfield_boundary_id = 2;
 
   // Reference quantities for force coefficients
   double m_V_inf = 0.0;    ///< freestream velocity magnitude [m/s]

@@ -47,7 +47,11 @@ OUTPUT_SUBDIR="${OUTPUT_SUBDIR:-lifex}"
 
 NEWTON_MAX_ITER="${NEWTON_MAX_ITER:-30}"
 NEWTON_TOL="${NEWTON_TOL:-1e-4}"
+NEWTON_ABS_TOL="${NEWTON_ABS_TOL:-5.0}"
 FD_EPS="${FD_EPS:-1e-5}"
+NEWTON_MAX_BACKTRACK="${NEWTON_MAX_BACKTRACK:-14}"
+WALL_BOUNDARY_ID="${WALL_BOUNDARY_ID:-1}"
+FARFIELD_BOUNDARY_ID="${FARFIELD_BOUNDARY_ID:-2}"
 
 echo "[run] Parametri caso:" | tee -a "${LIVE_LOG}"
 echo "      ALPHA=${ALPHA}, RE=${REYNOLDS_TARGET}, MU=${MU_INF}" | tee -a "${LIVE_LOG}"
@@ -65,7 +69,11 @@ CMD=(
   "--output_dir=output/${OUTPUT_SUBDIR}"
   "--newton_max_iter=${NEWTON_MAX_ITER}"
   "--newton_tol=${NEWTON_TOL}"
+  "--newton_abs_tol=${NEWTON_ABS_TOL}"
   "--fd_eps=${FD_EPS}"
+  "--newton_max_backtrack=${NEWTON_MAX_BACKTRACK}"
+  "--wall_boundary_id=${WALL_BOUNDARY_ID}"
+  "--farfield_boundary_id=${FARFIELD_BOUNDARY_ID}"
 )
 
 if [[ -n "${REYNOLDS_TARGET}" ]]; then

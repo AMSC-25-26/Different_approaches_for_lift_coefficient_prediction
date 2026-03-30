@@ -413,7 +413,7 @@ void CFD_LifeX::assembleResidualOnCell(
     fe_face_values.get_function_values(m_solution, fv);
     fe_face_values.get_function_gradients(m_solution, fg);
 
-    if (bid == 1) { // Wall
+    if (bid == m_wall_boundary_id) { // Wall
       for (unsigned int q = 0; q < n_fq; ++q) {
         const double rw = std::max(fv[q](0), 1.0e-12);
         const double uw = fv[q](1)/rw, vw = fv[q](2)/rw;
@@ -440,7 +440,7 @@ void CFD_LifeX::assembleResidualOnCell(
           }
         }
       }
-    } else if (bid == 2) { // Far-field
+    } else if (bid == m_farfield_boundary_id) { // Far-field
       for (unsigned int q = 0; q < n_fq; ++q) {
         const double nx = fe_face_values.normal_vector(q)[0];
         const double ny = fe_face_values.normal_vector(q)[1];
@@ -567,7 +567,8 @@ void CFD_LifeX::initializeWallPoints() {
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     for (unsigned int f = 0; f < cell->n_faces(); ++f) {
-      if (cell->face(f)->at_boundary() && cell->face(f)->boundary_id() == 1) {
+        if (cell->face(f)->at_boundary() &&
+          cell->face(f)->boundary_id() == m_wall_boundary_id) {
         for (unsigned int v = 0; v < dealii::GeometryInfo<2>::vertices_per_face; ++v) {
           unique_points.insert(cell->face(f)->vertex(v));
         }
@@ -705,6 +706,9 @@ void CFD_LifeX::solve() {
   const std::string tol_str = getParameter("newton_tol");
   if (!tol_str.empty()) m_newton_tolerance = std::stod(tol_str);
 
+  const std::string abs_tol_str = getParameter("newton_abs_tol");
+  if (!abs_tol_str.empty()) m_newton_abs_tolerance = std::stod(abs_tol_str);
+
   const std::string fd_eps_str = getParameter("fd_eps");
   if (!fd_eps_str.empty()) m_fd_eps = std::stod(fd_eps_str);
 
@@ -727,6 +731,20 @@ void CFD_LifeX::solve() {
 
   const std::string t_ramp_str = getParameter("time_ramp");
   if (!t_ramp_str.empty()) m_t_ramp = std::stod(t_ramp_str);
+
+  const std::string wall_bid_str = getParameter("wall_boundary_id");
+  if (!wall_bid_str.empty()) {
+    m_wall_boundary_id = static_cast<unsigned int>(std::stoul(wall_bid_str));
+  }
+
+  const std::string farfield_bid_str = getParameter("farfield_boundary_id");
+  if (!farfield_bid_str.empty()) {
+    m_farfield_boundary_id = static_cast<unsigned int>(std::stoul(farfield_bid_str));
+  }
+
+  if (m_wall_boundary_id == m_farfield_boundary_id) {
+    throw std::runtime_error("[LifeX] wall_boundary_id and farfield_boundary_id must be different.");
+  }
 
   if (m_dt <= 0.0) {
     throw std::runtime_error("[LifeX] Invalid time_dt: must be > 0.");
@@ -764,6 +782,10 @@ void CFD_LifeX::solve() {
             << "        t_ramp    = " << m_t_ramp << " s" << std::endl
             << "        n_steps   = " << n_steps << std::endl
             << "        fd_eps    = " << m_fd_eps << std::endl
+            << "        newton_rel_tol = " << m_newton_tolerance << std::endl
+            << "        newton_abs_tol = " << m_newton_abs_tolerance << std::endl
+            << "        wall_bid  = " << m_wall_boundary_id << std::endl
+            << "        far_bid   = " << m_farfield_boundary_id << std::endl
             << "        output_N  = " << output_freq << std::endl
             << "        force_csv = " << (outputDir + "/" + force_csv_file)
             << std::endl;
@@ -894,8 +916,8 @@ void CFD_LifeX::solve() {
       const double prev_residual_norm = residual_norm;
 
       // Diagnostic: directional derivative δU · R (should be negative for descent)
+      const double dir_deriv = m_newton_update * m_system_rhs;
       if (iteration < 3) {
-        const double dir_deriv = m_newton_update * m_system_rhs;
         std::cout << "[LifeX]   DIAG: δU·R = " << dir_deriv
                   << "  (should be < 0 for descent)" << std::endl;
 
@@ -915,14 +937,22 @@ void CFD_LifeX::solve() {
           std::cout << "[LifeX]   DIAG: |δU|_" << cn[c] << " = " << std::sqrt(comp_upd_l2[c]) << std::endl;
       }
 
-      double omega = 1.0;  // Full initial step
+      bool non_descent_direction = (!std::isfinite(dir_deriv) || dir_deriv >= 0.0);
+      double omega = non_descent_direction ? (1.0 / 128.0) : 1.0;
+      if (non_descent_direction) {
+        std::cerr << "[LifeX]   WARNING: non-descent Newton direction detected; "
+                  << "starting line search with small omega = " << omega << std::endl;
+      }
+
+      const std::string bt_str = getParameter("newton_max_backtrack");
+      const int max_backtracks = bt_str.empty() ? 14 : std::max(1, std::stoi(bt_str));
 
       dealii::Vector<double> solution_backup = m_solution;
       bool accepted = false;
       double best_omega = omega;
       double best_residual = prev_residual_norm;
 
-      for (int bt = 0; bt < 10; ++bt) {
+      for (int bt = 0; bt < max_backtracks; ++bt) {
         m_solution = solution_backup;
         m_solution.add(omega, m_newton_update);
 
@@ -993,9 +1023,14 @@ void CFD_LifeX::solve() {
           residual_norm = m_system_rhs.l2_norm();
           accepted = true;
         } else {
+          std::cerr << "[LifeX]   WARNING: line search could not reduce residual at step "
+                    << time_step << " iteration " << (iteration + 1)
+                    << ". Rolling back and marking step as non-convergent." << std::endl;
           residual_norm = prev_residual_norm;
           m_solution = solution_backup;
           assembleResidual();
+          force_time_step_retry = true;
+          break;
         }
       }
 
@@ -1007,7 +1042,8 @@ void CFD_LifeX::solve() {
                 << "  |δU| = " << update_norm
                 << "  ω = " << omega << std::endl;
 
-      if (relative_residual < m_newton_tolerance || residual_norm < 1.0) {
+      if (relative_residual < m_newton_tolerance ||
+          residual_norm < m_newton_abs_tolerance) {
         std::cout << "[LifeX]   Converged in " << (iteration + 1)
                   << " Newton iterations." << std::endl;
         time_step_converged = true;
@@ -1293,7 +1329,7 @@ std::pair<double, double> CFD_LifeX::computeAerodynamicCoefficients() const {
     for (unsigned int f = 0; f < cell->n_faces();
          ++f) {
       if (cell->face(f)->at_boundary() &&
-          cell->face(f)->boundary_id() == 1) {
+          cell->face(f)->boundary_id() == m_wall_boundary_id) {
         fe_face_values.reinit(cell, f);
         fe_face_values.get_function_values(m_solution, face_sol);
         fe_face_values.get_function_gradients(m_solution, face_grads);
