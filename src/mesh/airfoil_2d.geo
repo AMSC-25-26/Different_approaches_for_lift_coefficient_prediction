@@ -7,6 +7,17 @@
 lc_airfoil = 0.005;   // element size on the airfoil surface
 lc_farfield = 2.0;    // element size on the far-field boundary
 
+// Boundary-layer and wake refinement controls
+bl_hwall_n = 0.001;      // first layer height near wall
+bl_thickness = 0.06;     // total boundary-layer thickness
+bl_ratio = 1.15;         // geometric growth ratio
+
+wake_lc = 0.02;          // target size in wake refinement box
+wake_xmin = 0.9;
+wake_xmax = 12.0;
+wake_ymin = -1.5;
+wake_ymax = 1.5;
+
 // ─── Upper surface points (LE → TE) ───
 Point(1) = {0, 0, 0, lc_airfoil};
 Point(2) = {0.00143366849116809, 0.00478445913589455, 0, lc_airfoil};
@@ -340,29 +351,47 @@ Plane Surface(1) = {1, 2};
 
 // ─── Physical groups for deal.II ───
 //   Gmsh Physical tag → deal.II boundary_id
-//   Tag 1 = airfoil wall  (boundary_id 0 in deal.II code → update code!)
-//   Tag 2 = far-field      (boundary_id 1 in deal.II code → update code!)
-//
-//   NOTE: deal.II's GridIn::read_msh() maps Gmsh physical IDs - 1
-//         to boundary_id.  So Physical tag 1 → boundary_id 0,
-//         and Physical tag 2 → boundary_id 1.  Perfect match!
+//   Tag 1 = airfoil wall
+//   Tag 2 = far-field
 Physical Curve("airfoil", 1) = {1, 2};
 Physical Curve("farfield", 2) = {3, 4, 5, 6};
 Physical Surface("fluid", 100) = {1};
 
-// ─── Mesh refinement (boundary-layer grading) ───
-Field[1] = Distance;
+// ─── Mesh refinement strategy ───
+// 1) Native boundary layer around the airfoil.
+Field[1] = BoundaryLayer;
 Field[1].EdgesList = {1, 2};
-Field[1].NNodesByEdge = 200;
+Field[1].hwall_n = bl_hwall_n;
+Field[1].thickness = bl_thickness;
+Field[1].ratio = bl_ratio;
+Field[1].Quads = 1;
 
-Field[2] = Threshold;
-Field[2].IField = 1;
-Field[2].LcMin = lc_airfoil;
-Field[2].LcMax = lc_farfield;
-Field[2].DistMin = 0.02;   // fine-mesh layer thickness around airfoil
-Field[2].DistMax = 8.0;    // grading transition distance
+// 2) Smooth near-body transition to avoid abrupt size jumps.
+Field[2] = Distance;
+Field[2].EdgesList = {1, 2};
+Field[2].NNodesByEdge = 400;
 
-Background Field = 2;
+Field[3] = Threshold;
+Field[3].IField = 2;
+Field[3].LcMin = 0.01;
+Field[3].LcMax = 0.35;
+Field[3].DistMin = 0.08;
+Field[3].DistMax = 2.5;
+
+// 3) Wake refinement box behind trailing edge.
+Field[4] = Box;
+Field[4].VIn = wake_lc;
+Field[4].VOut = 0.5;
+Field[4].XMin = wake_xmin;
+Field[4].XMax = wake_xmax;
+Field[4].YMin = wake_ymin;
+Field[4].YMax = wake_ymax;
+Field[4].Thickness = 1.0;
+
+// 4) Global mesh size = min(all refinements).
+Field[5] = Min;
+Field[5].FieldsList = {1, 3, 4};
+Background Field = 5;
 
 // Standard Delaunay is more stable for complex splines
 Mesh.Algorithm = 5;  // Delaunay
@@ -376,5 +405,6 @@ Mesh.MshFileVersion = 2.2;
 Mesh.MeshSizeExtendFromBoundary = 0;
 Mesh.MeshSizeFromPoints = 0;
 Mesh.MeshSizeFromCurvature = 0;
+Mesh.MeshSizeMax = lc_farfield;
 Mesh.Smoothing = 100;
 

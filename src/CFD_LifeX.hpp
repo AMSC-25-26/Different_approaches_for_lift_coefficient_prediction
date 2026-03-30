@@ -90,6 +90,7 @@ private:
   
   // Numerical Jacobian parameter
   double m_fd_eps = 1.0e-7;  ///< Finite difference step size
+  std::string m_fd_scheme = "centered"; ///< Finite difference Jacobian scheme: centered|forward
   
   // Pseudo-Transient Continuation (PTC) parameters
   double m_ptc_cfl = 1.0;         ///< Current CFL for PTC

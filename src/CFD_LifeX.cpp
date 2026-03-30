@@ -604,7 +604,10 @@ void CFD_LifeX::assembleLinearized() {
         "[LifeX] Cannot linearize before assembly. Call assemble() first.");
   }
 
-  std::cout << "[LifeX] Assembling linearized system (Centered FD)..." << std::endl;
+  const bool use_forward_fd = (m_fd_scheme == "forward");
+  std::cout << "[LifeX] Assembling linearized system ("
+            << (use_forward_fd ? "Forward FD" : "Centered FD")
+            << ")..." << std::endl;
 
   m_system_matrix = 0.0;
 
@@ -642,35 +645,50 @@ void CFD_LifeX::assembleLinearized() {
 
   dealii::Vector<double> cell_rhs_plus(dofs_per_cell);
   dealii::Vector<double> cell_rhs_minus(dofs_per_cell);
+  dealii::Vector<double> cell_rhs_base(dofs_per_cell);
 
   for (const auto &cell : m_dof_handler.active_cell_iterators()) {
     fe_values.reinit(cell);
     cell->get_dof_indices(local_dof_indices);
     cell_matrix = 0;
 
-    // Centered Column-wise FD: perturb each local DoF in the global vector
-    // J = (R(u + eps) - R(u - eps)) / (2 eps)
+    // Compute base residual once per cell for forward-FD mode.
+    if (use_forward_fd) {
+      cell_rhs_base = 0;
+      assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_base);
+    }
+
+    // Column-wise FD: perturb each local DoF in the global vector.
     for (unsigned int j = 0; j < dofs_per_cell; ++j) {
       const auto gj = local_dof_indices[j];
       const unsigned int cj = m_fe.system_to_component_index(j).first;
       const double eps = fd_delta(cj, m_solution(gj));
 
-      // Plus perturbation
-      m_solution(gj) += eps;
-      cell_rhs_plus = 0;
-      assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_plus);
+      if (use_forward_fd) {
+        // Forward FD: J_ij = (R_i(u + eps e_j) - R_i(u)) / eps
+        m_solution(gj) += eps;
+        cell_rhs_plus = 0;
+        assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_plus);
+        m_solution(gj) -= eps;
 
-      // Minus perturbation
-      m_solution(gj) -= 2.0 * eps;
-      cell_rhs_minus = 0;
-      assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_minus);
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          cell_matrix(i, j) = (cell_rhs_plus(i) - cell_rhs_base(i)) / eps;
+        }
+      } else {
+        // Centered FD: J_ij = (R_i(u + eps e_j) - R_i(u - eps e_j)) / (2 eps)
+        m_solution(gj) += eps;
+        cell_rhs_plus = 0;
+        assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_plus);
 
-      // Restore
-      m_solution(gj) += eps;
+        m_solution(gj) -= 2.0 * eps;
+        cell_rhs_minus = 0;
+        assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_minus);
 
-      // Fill column j of the cell Jacobian
-      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-        cell_matrix(i, j) = (cell_rhs_plus(i) - cell_rhs_minus(i)) / (2.0 * eps);
+        m_solution(gj) += eps;
+
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          cell_matrix(i, j) = (cell_rhs_plus(i) - cell_rhs_minus(i)) / (2.0 * eps);
+        }
       }
     }
 
@@ -711,6 +729,16 @@ void CFD_LifeX::solve() {
 
   const std::string fd_eps_str = getParameter("fd_eps");
   if (!fd_eps_str.empty()) m_fd_eps = std::stod(fd_eps_str);
+
+  const std::string fd_scheme_str = getParameter("fd_scheme");
+  if (!fd_scheme_str.empty()) {
+    if (fd_scheme_str == "forward" || fd_scheme_str == "centered") {
+      m_fd_scheme = fd_scheme_str;
+    } else {
+      throw std::runtime_error("[LifeX] Unsupported fd_scheme: " + fd_scheme_str +
+                               " (allowed: forward|centered)");
+    }
+  }
 
   const std::string unsteady_mode_str = getParameter("unsteady_mode");
   if (!unsteady_mode_str.empty()) {
@@ -782,6 +810,7 @@ void CFD_LifeX::solve() {
             << "        t_ramp    = " << m_t_ramp << " s" << std::endl
             << "        n_steps   = " << n_steps << std::endl
             << "        fd_eps    = " << m_fd_eps << std::endl
+            << "        fd_scheme = " << m_fd_scheme << std::endl
             << "        newton_rel_tol = " << m_newton_tolerance << std::endl
             << "        newton_abs_tol = " << m_newton_abs_tolerance << std::endl
             << "        wall_bid  = " << m_wall_boundary_id << std::endl

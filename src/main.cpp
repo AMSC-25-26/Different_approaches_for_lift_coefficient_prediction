@@ -92,7 +92,7 @@ int main(int argc, char *argv[])
                     << "                     [--mach=M] [--rho_inf=kg_m3] [--p_inf=Pa] [--c_ref=m]\n"
                     << "                     [--time_dt=s] [--time_end=s] [--time_ramp=s]\n"
                     << "                     [--output_freq=N] [--output_dir=path] [--force_csv=name]\n"
-                    << "                     [--newton_max_iter=N] [--newton_tol=val] [--newton_abs_tol=val] [--fd_eps=val]\n"
+                    << "                     [--newton_max_iter=N] [--newton_tol=val] [--newton_abs_tol=val] [--fd_eps=val] [--fd_scheme=forward|centered]\n"
                     << "                     [--newton_max_backtrack=N] [--wall_boundary_id=id] [--farfield_boundary_id=id]\n";
                 return 0;
             }
@@ -142,6 +142,7 @@ int main(int argc, char *argv[])
         setParamFromCli("newton_tol", "1e-4");
         setParamFromCli("newton_abs_tol", "5.0");
         setParamFromCli("fd_eps", "1e-5");
+        setParamFromCli("fd_scheme", "forward");
         setParamFromCli("newton_max_backtrack", "14");
         setParamFromCli("wall_boundary_id", "1");
         setParamFromCli("farfield_boundary_id", "2");
