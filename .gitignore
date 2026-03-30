@@ -6,3 +6,9 @@ build_output.log
 cfd_build.o*
 build_live_*.log
 run_live_*.log
+output/*.vtu
+output/*.vtk
+output/*.csv
+output/lifex/*
+output/lifex/solution.vtk
+output/lifex/solution.vtu
