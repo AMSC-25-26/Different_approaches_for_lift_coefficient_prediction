@@ -106,6 +106,32 @@ void CFD_LifeX::assemble() {
   validateSetup();
   computeFreestreamState();
 
+  // Read fd_scheme early so Step 2 (assembleLinearized) uses the requested mode.
+  const std::string fd_scheme_str = getParameter("fd_scheme");
+  if (!fd_scheme_str.empty()) {
+    if (fd_scheme_str == "forward" || fd_scheme_str == "centered" ||
+        fd_scheme_str == "analytic") {
+      m_fd_scheme = fd_scheme_str;
+    } else {
+      throw std::runtime_error("[LifeX] Unsupported fd_scheme: " + fd_scheme_str +
+                               " (allowed: forward|centered|analytic)");
+    }
+  }
+
+  const std::string fallback_str = getParameter("analytic_viscous_fallback_fd");
+  const bool analytic_viscous_fallback_enabled =
+      fallback_str.empty() || fallback_str == "1" || fallback_str == "true" ||
+      fallback_str == "TRUE" || fallback_str == "on" ||
+      fallback_str == "ON" || fallback_str == "yes" || fallback_str == "YES";
+
+  if (m_fd_scheme == "analytic" && !analytic_viscous_fallback_enabled) {
+    if (m_c_art_visc != 0.0) {
+      std::cout << "[LifeX] Strict analytic mode: forcing c_art_visc = 0 for inviscid consistency."
+                << std::endl;
+      m_c_art_visc = 0.0;
+    }
+  }
+
   // ------------------------------------------------------------------
   // Step 1: Read the mesh into the deal.II Triangulation (only once)
   // ------------------------------------------------------------------
@@ -474,6 +500,212 @@ void CFD_LifeX::assembleResidualOnCell(
   }
 }
 
+void CFD_LifeX::assembleRemainderResidualOnCell(
+    const dealii::DoFHandler<2>::active_cell_iterator &cell,
+    dealii::FEValues<2> &fe_values,
+    dealii::FEFaceValues<2> &fe_face_values,
+    const dealii::Vector<double> &state,
+    dealii::Vector<double> &cell_rhs) const {
+  const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+  const unsigned int n_q_points = fe_values.get_quadrature().size();
+
+  std::vector<dealii::Vector<double>> sol_v(n_q_points, dealii::Vector<double>(5));
+  std::vector<std::vector<dealii::Tensor<1, 2>>> sol_g(
+      n_q_points, std::vector<dealii::Tensor<1, 2>>(5));
+
+  fe_values.get_function_values(state, sol_v);
+  fe_values.get_function_gradients(state, sol_g);
+
+  // Volume remainder: viscous Navier-Stokes terms + full SA equation terms
+  // (SA has no analytic Jacobian block yet, so it stays in FD remainder).
+  for (unsigned int q = 0; q < n_q_points; ++q) {
+    const double rho = sol_v[q](0);
+    const double rho_safe = std::max(rho, 1.0e-12);
+    const double rho_u = sol_v[q](1);
+    const double rho_v = sol_v[q](2);
+    const double rho_E = sol_v[q](3);
+    const double u = rho_u / rho_safe;
+    const double v = rho_v / rho_safe;
+
+    const auto &gr = sol_g[q][0];
+    const auto &gru = sol_g[q][1];
+    const auto &grv = sol_g[q][2];
+    const auto &grE = sol_g[q][3];
+
+    const double du_dx = (gru[0] - u * gr[0]) / rho_safe;
+    const double du_dy = (gru[1] - u * gr[1]) / rho_safe;
+    const double dv_dx = (grv[0] - v * gr[0]) / rho_safe;
+    const double dv_dy = (grv[1] - v * gr[1]) / rho_safe;
+    const double div_u = du_dx + dv_dy;
+
+    const double nu_tilde = std::max(sol_v[q](4) / rho_safe, 0.0);
+    const double nu_lam = (rho_safe > 0.0) ? (m_mu_inf / rho_safe) : 0.0;
+    const double chi = nu_tilde / std::max(nu_lam, 1.0e-20);
+    const double chi3 = chi * chi * chi;
+    const double f_v1 = chi3 / (chi3 + c_v1 * c_v1 * c_v1);
+    const double mu_t = rho * nu_tilde * f_v1;
+    const double h_cell = cell->diameter();
+    const double V_mag = std::sqrt(u * u + v * v);
+    const double mu_num = m_c_art_visc * rho * V_mag * h_cell;
+    const double mu_eff = m_mu_inf + mu_t + mu_num;
+
+    const double tau_xx = mu_eff * (2.0 * du_dx - (2.0 / 3.0) * div_u);
+    const double tau_yy = mu_eff * (2.0 * dv_dy - (2.0 / 3.0) * div_u);
+    const double tau_xy = mu_eff * (du_dy + dv_dx);
+
+    const double p = std::max(
+        (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v)),
+        1.0e-6 * m_p_inf);
+    const double R_air = c_p_air * (gamma_gas - 1.0) / gamma_gas;
+    const double T = p / (rho_safe * R_air);
+    const double dp_dx = (gamma_gas - 1.0) *
+                         (grE[0] - 0.5 * (u * u + v * v) * gr[0] -
+                          rho * (u * du_dx + v * dv_dx));
+    const double dp_dy = (gamma_gas - 1.0) *
+                         (grE[1] - 0.5 * (u * u + v * v) * gr[1] -
+                          rho * (u * du_dy + v * dv_dy));
+    const double dT_dx = (dp_dx - T * R_air * gr[0]) / (rho_safe * R_air);
+    const double dT_dy = (dp_dy - T * R_air * gr[1]) / (rho_safe * R_air);
+    const double k_eff = c_p_air * (m_mu_inf / m_Pr + mu_t / m_Pr_t);
+
+    const double vfx[4] = {0.0, tau_xx, tau_xy,
+                           u * tau_xx + v * tau_xy + k_eff * dT_dx};
+    const double vfy[4] = {0.0, tau_xy, tau_yy,
+                           u * tau_xy + v * tau_yy + k_eff * dT_dy};
+
+    const double JxW = fe_values.JxW(q);
+    for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+      const unsigned int c = m_fe.system_to_component_index(i).first;
+      if (c >= 1 && c <= 3) {
+        cell_rhs(i) -= (fe_values.shape_grad(i, q)[0] * vfx[c] +
+                        fe_values.shape_grad(i, q)[1] * vfy[c]) *
+                       JxW;
+      }
+    }
+
+    // SA equation terms are kept entirely in the FD remainder.
+    const auto &grnt = sol_g[q][4];
+    const double dnt_dx = (grnt[0] - nu_tilde * gr[0]) / rho_safe;
+    const double dnt_dy = (grnt[1] - nu_tilde * gr[1]) / rho_safe;
+    const double omega_mag = std::abs(dv_dx - du_dy);
+    const double d_wall = computeDistanceToWall(fe_values.quadrature_point(q));
+    const double f_v2 = 1.0 - chi / (1.0 + chi * f_v1);
+    const double S_tilde = omega_mag + nu_tilde * f_v2 / (kappa_sa * kappa_sa * d_wall * d_wall);
+    const double S_safe = std::max(S_tilde, 1.0e-20);
+    const double prod = c_b1 * S_safe * nu_tilde;
+    const double r_arg = nu_tilde / (S_safe * kappa_sa * kappa_sa * d_wall * d_wall);
+    const double r_sa = std::min(r_arg, 10.0);
+    const double g_sa = r_sa + c_w2 * (std::pow(r_sa, 6.0) - r_sa);
+    const double g6 = std::pow(g_sa, 6.0);
+    const double cw36 = std::pow(c_w3, 6.0);
+    const double f_w = g_sa * std::pow((1.0 + cw36) / (g6 + cw36), 1.0 / 6.0);
+    const double dest = c_w1 * f_w * (nu_tilde * nu_tilde) / (d_wall * d_wall);
+    const double diff_coeff = (nu_lam + nu_tilde) / sigma_sa;
+    const double gntsq = dnt_dx * dnt_dx + dnt_dy * dnt_dy;
+    const double cb2s = (c_b2 / sigma_sa) * gntsq;
+    const double sa_source = (prod - dest + cb2s) * rho;
+    const double Vs = std::max(V_mag, 1.0e-12);
+    const double tau_SA = 1.0 / (2.0 * Vs / h_cell + 4.0 * diff_coeff / (h_cell * h_cell));
+    const double R_SA = u * grnt[0] + v * grnt[1] - sa_source;
+
+    for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+      const unsigned int c = m_fe.system_to_component_index(i).first;
+      if (c == 4) {
+        const double rnt_q = sol_v[q](4);
+        cell_rhs(i) += (fe_values.shape_grad(i, q)[0] * u * rnt_q +
+                        fe_values.shape_grad(i, q)[1] * v * rnt_q) *
+                       JxW;
+        cell_rhs(i) -= diff_coeff *
+                       (fe_values.shape_grad(i, q)[0] * dnt_dx +
+                        fe_values.shape_grad(i, q)[1] * dnt_dy) *
+                       JxW;
+        cell_rhs(i) += fe_values.shape_value(i, q) * sa_source * JxW;
+        const double vgp = u * fe_values.shape_grad(i, q)[0] + v * fe_values.shape_grad(i, q)[1];
+        cell_rhs(i) -= m_c_supg_sa * tau_SA * vgp * R_SA * JxW;
+      }
+    }
+  }
+
+  // Boundary remainder terms: viscous wall stress + SA boundary terms.
+  const unsigned int n_fq = fe_face_values.get_quadrature().size();
+  std::vector<dealii::Vector<double>> fv(n_fq, dealii::Vector<double>(5));
+  std::vector<std::vector<dealii::Tensor<1, 2>>> fg(
+      n_fq, std::vector<dealii::Tensor<1, 2>>(5));
+
+  for (unsigned int f = 0; f < cell->n_faces(); ++f) {
+    if (!cell->face(f)->at_boundary()) {
+      continue;
+    }
+    fe_face_values.reinit(cell, f);
+    const auto bid = cell->face(f)->boundary_id();
+    fe_face_values.get_function_values(state, fv);
+    fe_face_values.get_function_gradients(state, fg);
+
+    if (bid == m_wall_boundary_id) {
+      for (unsigned int q = 0; q < n_fq; ++q) {
+        const double rw = std::max(fv[q](0), 1.0e-12);
+        const double uw = fv[q](1) / rw;
+        const double vw = fv[q](2) / rw;
+        const auto n = fe_face_values.normal_vector(q);
+        const double fjw = fe_face_values.JxW(q);
+        const double udx = (fg[q][1][0] - uw * fg[q][0][0]) / rw;
+        const double udy = (fg[q][1][1] - uw * fg[q][0][1]) / rw;
+        const double vdx = (fg[q][2][0] - vw * fg[q][0][0]) / rw;
+        const double vdy = (fg[q][2][1] - vw * fg[q][0][1]) / rw;
+        const double dvu = udx + vdy;
+        const double txx = m_mu_inf * (2.0 * udx - (2.0 / 3.0) * dvu);
+        const double tyy = m_mu_inf * (2.0 * vdy - (2.0 / 3.0) * dvu);
+        const double txy = m_mu_inf * (udy + vdx);
+
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          const unsigned int c = m_fe.system_to_component_index(i).first;
+          if (c == 1) {
+            cell_rhs(i) += fe_face_values.shape_value(i, q) *
+                           (txx * n[0] + txy * n[1]) * fjw;
+          } else if (c == 2) {
+            cell_rhs(i) += fe_face_values.shape_value(i, q) *
+                           (txy * n[0] + tyy * n[1]) * fjw;
+          } else if (c == 4) {
+            const double ntw = fv[q](4) / rw;
+            cell_rhs(i) -= 1.0e6 * fe_face_values.shape_value(i, q) *
+                           fv[q](0) * ntw * fjw;
+          }
+        }
+      }
+    } else if (bid == m_farfield_boundary_id) {
+      // Keep SA farfield flux in remainder (no analytic SA block yet).
+      for (unsigned int q = 0; q < n_fq; ++q) {
+        const double nx = fe_face_values.normal_vector(q)[0];
+        const double ny = fe_face_values.normal_vector(q)[1];
+        const double ue = m_ramp_factor * m_u_inf;
+        const double ve = m_ramp_factor * m_v_inf;
+        const double Vne = ue * nx + ve * ny;
+        const double ri = std::max(fv[q](0), 1.0e-12);
+        const double ui = fv[q](1) / ri;
+        const double vi = fv[q](2) / ri;
+        const double pi = std::max(
+            (gamma_gas - 1.0) * (fv[q](3) - 0.5 * ri * (ui * ui + vi * vi)),
+            1.0e-6 * m_p_inf);
+        const double Vni = ui * nx + vi * ny;
+        const double ai = std::sqrt(std::max(gamma_gas * pi / ri, 1.0e-12));
+        const double lam = std::abs(Vni) + ai;
+        const double nte = std::max(m_ramp_factor * m_nu_tilde_inf, 0.0);
+        const double nti = std::max(fv[q](4) / ri, 0.0);
+        const double Hnt = 0.5 * (nti * Vni + nte * Vne) -
+                           0.5 * lam * (m_rho_inf * nte - ri * nti);
+        const double fjw = fe_face_values.JxW(q);
+
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          const unsigned int c = m_fe.system_to_component_index(i).first;
+          if (c == 4) {
+            cell_rhs(i) -= Hnt * fe_face_values.shape_value(i, q) * fjw;
+          }
+        }
+      }
+    }
+  }
+}
+
 // -----------------------------------------------------------------
 // Freestream state computation (ISA 5000 m)
 // -----------------------------------------------------------------
@@ -513,8 +745,8 @@ void CFD_LifeX::computeFreestreamState() {
     m_mu_inf = (m_rho_inf * m_V_inf * m_c_ref) / re_target;
   }
 
-  if (m_mu_inf <= 0.0) {
-    throw std::runtime_error("[LifeX] Invalid mu_inf: must be > 0.");
+  if (m_mu_inf < 0.0) {
+    throw std::runtime_error("[LifeX] Invalid mu_inf: must be >= 0.");
   }
 
   // Velocity components
@@ -538,7 +770,9 @@ void CFD_LifeX::computeFreestreamState() {
             << "        mu_inf= " << m_mu_inf << " Pa·s" << std::endl;
 
   // Calculate and display the actual Reynolds number
-  const double reynolds_num = (m_rho_inf * m_V_inf * m_c_ref) / m_mu_inf;
+  const double reynolds_num =
+      (m_mu_inf > 0.0) ? (m_rho_inf * m_V_inf * m_c_ref) / m_mu_inf
+                       : std::numeric_limits<double>::infinity();
   std::cout << "        Re    = " << reynolds_num << std::endl;
 
   // SA freestream:
@@ -580,6 +814,34 @@ void CFD_LifeX::initializeWallPoints() {
   std::cout << "[LifeX] Cached " << m_wall_points.size() << " wall points for SA distance." << std::endl;
 }
 
+double CFD_LifeX::computeMaxCfl() const {
+  if (m_dof_handler.n_dofs() == 0) {
+    return 0.0;
+  }
+
+  dealii::QGauss<2> q_mid(1);
+  dealii::FEValues<2> fe_values(m_fe, q_mid, dealii::update_values);
+  std::vector<dealii::Vector<double>> cell_sol(1, dealii::Vector<double>(5));
+
+  double max_cfl = 0.0;
+  for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+    fe_values.reinit(cell);
+    fe_values.get_function_values(m_solution, cell_sol);
+
+    const double rho = std::max(cell_sol[0](0), 1.0e-12);
+    const double u = cell_sol[0](1) / rho;
+    const double v = cell_sol[0](2) / rho;
+    const double vel = std::sqrt(u * u + v * v);
+    const double h = std::max(cell->diameter(), 1.0e-12);
+
+    const double cfl = vel * m_dt / h;
+    if (cfl > max_cfl) {
+      max_cfl = cfl;
+    }
+  }
+  return max_cfl;
+}
+
 double CFD_LifeX::computeDistanceToWall(const dealii::Point<2> &p) const {
   if (m_wall_points.empty()) return 1.0; // Fallback if no wall
   double min_dist = std::numeric_limits<double>::max();
@@ -602,6 +864,11 @@ void CFD_LifeX::assembleLinearized() {
   if (!m_assembled) {
     throw std::runtime_error(
         "[LifeX] Cannot linearize before assembly. Call assemble() first.");
+  }
+
+  if (m_fd_scheme == "analytic") {
+    assembleAnalyticConvectiveJacobian();
+    return;
   }
 
   const bool use_forward_fd = (m_fd_scheme == "forward");
@@ -704,6 +971,359 @@ void CFD_LifeX::assembleLinearized() {
             << " non-zero entries)." << std::endl;
 }
 
+void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
+  std::cout << "[LifeX] Assembling linearized system (Analytic convective skeleton)..."
+            << std::endl;
+
+  const std::string fallback_str = getParameter("analytic_viscous_fallback_fd");
+  const bool enable_viscous_fd_fallback =
+      fallback_str.empty() || fallback_str == "1" || fallback_str == "true" ||
+      fallback_str == "TRUE" || fallback_str == "on" ||
+      fallback_str == "ON" || fallback_str == "yes" || fallback_str == "YES";
+
+  // Keep fail-fast behavior explicit while documenting intended split:
+  // convective terms analytic (all conservative variables including rho_E),
+  // viscous terms optionally handled by a temporary FD fallback.
+  std::cout << "[LifeX]   analytic_viscous_fallback_fd = "
+            << (enable_viscous_fd_fallback ? "on" : "off") << std::endl;
+
+  if (enable_viscous_fd_fallback) {
+    std::cout << "[LifeX]   Temporary fallback active: assembling mixed Jacobian "
+                 "J = J_conv_analytic + J_remainder_FD."
+              << std::endl;
+  }
+
+  if (!enable_viscous_fd_fallback && m_mu_inf > 1.0e-14) {
+    throw std::runtime_error(
+        "[LifeX] fd_scheme=analytic (without fallback) currently supports inviscid smoke tests only. "
+        "Set mu_inf=0 (Euler-mode) or enable analytic_viscous_fallback_fd=1.");
+  }
+
+  // First tranche: analytic Jacobian for conservative convective terms (rho, rho_u, rho_v, rho_E)
+  // plus implicit mass term. Viscous/source Jacobian terms are intentionally excluded.
+  m_system_matrix = 0.0;
+
+  dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
+    dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
+  dealii::FEValues<2> fe_values(m_fe, quadrature_formula,
+                                dealii::update_values |
+                                    dealii::update_gradients |
+                                    dealii::update_JxW_values);
+    dealii::FEFaceValues<2> fe_face_values(
+      m_fe, face_quadrature_formula,
+      dealii::update_values | dealii::update_normal_vectors |
+        dealii::update_JxW_values);
+
+  const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+  const unsigned int n_q_points = quadrature_formula.size();
+  const unsigned int n_fq_points = face_quadrature_formula.size();
+
+  dealii::FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
+  std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
+  std::vector<dealii::Vector<double>> sol_v(n_q_points, dealii::Vector<double>(5));
+  std::vector<dealii::Vector<double>> face_v(n_fq_points, dealii::Vector<double>(5));
+
+  for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+    fe_values.reinit(cell);
+    fe_values.get_function_values(m_solution, sol_v);
+    cell->get_dof_indices(local_dof_indices);
+    cell_matrix = 0.0;
+
+    for (unsigned int q = 0; q < n_q_points; ++q) {
+      const double rho = std::max(sol_v[q](0), 1.0e-12);
+      const double mx = sol_v[q](1);
+      const double my = sol_v[q](2);
+      const double E = sol_v[q](3);
+      const double u = mx / rho;
+      const double v = my / rho;
+      const double q2 = u * u + v * v;
+
+      const double p_floor = 1.0e-6 * m_p_inf;
+      const double p_raw = (gamma_gas - 1.0) * (E - 0.5 * (mx * mx + my * my) / rho);
+      const bool pressure_active = (p_raw > p_floor);
+      const double p = pressure_active ? p_raw : p_floor;
+
+      double dp_drho = 0.0;
+      double dp_dmx = 0.0;
+      double dp_dmy = 0.0;
+      double dp_dE = 0.0;
+      if (pressure_active) {
+        dp_drho = 0.5 * (gamma_gas - 1.0) * q2;
+        dp_dmx = -(gamma_gas - 1.0) * u;
+        dp_dmy = -(gamma_gas - 1.0) * v;
+        dp_dE = (gamma_gas - 1.0);
+      }
+
+      double A[4][4] = {{0.0}};
+      double B[4][4] = {{0.0}};
+
+      // dF/dU (x-direction convective Jacobian)
+      A[0][0] = 0.0;               A[0][1] = 1.0;          A[0][2] = 0.0;          A[0][3] = 0.0;
+      A[1][0] = -u * u + dp_drho;  A[1][1] = 2.0 * u + dp_dmx; A[1][2] = dp_dmy;    A[1][3] = dp_dE;
+      A[2][0] = -u * v;            A[2][1] = v;            A[2][2] = u;            A[2][3] = 0.0;
+      const double H = E + p;
+      A[3][0] = -(u / rho) * H + u * dp_drho;
+      A[3][1] = (H / rho) + u * dp_dmx;
+      A[3][2] = u * dp_dmy;
+      A[3][3] = u * (1.0 + dp_dE);
+
+      // dG/dU (y-direction convective Jacobian)
+      B[0][0] = 0.0;               B[0][1] = 0.0;          B[0][2] = 1.0;          B[0][3] = 0.0;
+      B[1][0] = -u * v;            B[1][1] = v;            B[1][2] = u;            B[1][3] = 0.0;
+      B[2][0] = -v * v + dp_drho;  B[2][1] = dp_dmx;       B[2][2] = 2.0 * v + dp_dmy; B[2][3] = dp_dE;
+      B[3][0] = -(v / rho) * H + v * dp_drho;
+      B[3][1] = v * dp_dmx;
+      B[3][2] = (H / rho) + v * dp_dmy;
+      B[3][3] = v * (1.0 + dp_dE);
+
+      const double JxW = fe_values.JxW(q);
+
+      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+        const unsigned int ci = m_fe.system_to_component_index(i).first;
+        const double phi_i = fe_values.shape_value(i, q);
+        const auto grad_i = fe_values.shape_grad(i, q);
+
+        for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+          const unsigned int cj = m_fe.system_to_component_index(j).first;
+          const double phi_j = fe_values.shape_value(j, q);
+
+          // Implicit mass term: d/dU [(U - U_old)/dt]
+          if (m_dt > 0.0 && ci == cj) {
+            cell_matrix(i, j) += (phi_i * phi_j / m_dt) * JxW;
+          }
+
+          // Convective analytic contribution for conservative block only.
+          if (ci < 4 && cj < 4) {
+            cell_matrix(i, j) +=
+                (grad_i[0] * A[ci][cj] + grad_i[1] * B[ci][cj]) * phi_j * JxW;
+          }
+        }
+      }
+    }
+
+      // Conservative convective boundary Jacobian contributions (Euler-mode strict analytic).
+      for (unsigned int f = 0; f < cell->n_faces(); ++f) {
+        if (!cell->face(f)->at_boundary()) {
+          continue;
+        }
+
+        fe_face_values.reinit(cell, f);
+        fe_face_values.get_function_values(m_solution, face_v);
+        const auto bid = cell->face(f)->boundary_id();
+
+        if (bid == m_wall_boundary_id) {
+          // Slip-wall Euler contribution: momentum receives pressure traction only.
+          for (unsigned int q = 0; q < n_fq_points; ++q) {
+            const double rho = std::max(face_v[q](0), 1.0e-12);
+            const double mx = face_v[q](1);
+            const double my = face_v[q](2);
+            const double E = face_v[q](3);
+            const double u = mx / rho;
+            const double v = my / rho;
+            const double q2 = u * u + v * v;
+
+            const double p_floor = 1.0e-6 * m_p_inf;
+            const double p_raw =
+                (gamma_gas - 1.0) * (E - 0.5 * (mx * mx + my * my) / rho);
+            const bool pressure_active = (p_raw > p_floor);
+
+            double dp[4] = {0.0, 0.0, 0.0, 0.0};
+            if (pressure_active) {
+              dp[0] = 0.5 * (gamma_gas - 1.0) * q2;
+              dp[1] = -(gamma_gas - 1.0) * u;
+              dp[2] = -(gamma_gas - 1.0) * v;
+              dp[3] = (gamma_gas - 1.0);
+            }
+
+            const auto n = fe_face_values.normal_vector(q);
+            const double JxW = fe_face_values.JxW(q);
+
+            for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+              const unsigned int ci = m_fe.system_to_component_index(i).first;
+              if (ci != 1 && ci != 2) {
+                continue;
+              }
+              const double phi_i = fe_face_values.shape_value(i, q);
+              const double normal_comp = (ci == 1) ? n[0] : n[1];
+
+              for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+                const unsigned int cj = m_fe.system_to_component_index(j).first;
+                if (cj >= 4) {
+                  continue;
+                }
+                const double phi_j = fe_face_values.shape_value(j, q);
+                cell_matrix(i, j) += -phi_i * normal_comp * dp[cj] * phi_j * JxW;
+              }
+            }
+          }
+        } else if (bid == m_farfield_boundary_id) {
+          // Farfield flux Jacobian: linearize internal-state contribution with frozen LLF speed.
+          for (unsigned int q = 0; q < n_fq_points; ++q) {
+            const double rho = std::max(face_v[q](0), 1.0e-12);
+            const double mx = face_v[q](1);
+            const double my = face_v[q](2);
+            const double E = face_v[q](3);
+            const double u = mx / rho;
+            const double v = my / rho;
+            const double q2 = u * u + v * v;
+
+            const double p_floor = 1.0e-6 * m_p_inf;
+            const double p_raw =
+                (gamma_gas - 1.0) * (E - 0.5 * (mx * mx + my * my) / rho);
+            const bool pressure_active = (p_raw > p_floor);
+            const double p = pressure_active ? p_raw : p_floor;
+
+            double dp_drho = 0.0;
+            double dp_dmx = 0.0;
+            double dp_dmy = 0.0;
+            double dp_dE = 0.0;
+            if (pressure_active) {
+              dp_drho = 0.5 * (gamma_gas - 1.0) * q2;
+              dp_dmx = -(gamma_gas - 1.0) * u;
+              dp_dmy = -(gamma_gas - 1.0) * v;
+              dp_dE = (gamma_gas - 1.0);
+            }
+
+            double A[4][4] = {{0.0}};
+            double B[4][4] = {{0.0}};
+            const double Htot = E + p;
+
+            A[0][1] = 1.0;
+            A[1][0] = -u * u + dp_drho;
+            A[1][1] = 2.0 * u + dp_dmx;
+            A[1][2] = dp_dmy;
+            A[1][3] = dp_dE;
+            A[2][0] = -u * v;
+            A[2][1] = v;
+            A[2][2] = u;
+            A[3][0] = -(u / rho) * Htot + u * dp_drho;
+            A[3][1] = (Htot / rho) + u * dp_dmx;
+            A[3][2] = u * dp_dmy;
+            A[3][3] = u * (1.0 + dp_dE);
+
+            B[0][2] = 1.0;
+            B[1][0] = -u * v;
+            B[1][1] = v;
+            B[1][2] = u;
+            B[2][0] = -v * v + dp_drho;
+            B[2][1] = dp_dmx;
+            B[2][2] = 2.0 * v + dp_dmy;
+            B[2][3] = dp_dE;
+            B[3][0] = -(v / rho) * Htot + v * dp_drho;
+            B[3][1] = v * dp_dmx;
+            B[3][2] = (Htot / rho) + v * dp_dmy;
+            B[3][3] = v * (1.0 + dp_dE);
+
+            const auto n = fe_face_values.normal_vector(q);
+            const double Vni = u * n[0] + v * n[1];
+            const double ai = std::sqrt(std::max(gamma_gas * p / rho, 1.0e-12));
+            const double lam = std::abs(Vni) + ai; // frozen in this linearization
+            const double JxW = fe_face_values.JxW(q);
+
+            for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+              const unsigned int ci = m_fe.system_to_component_index(i).first;
+              if (ci >= 4) {
+                continue;
+              }
+              const double phi_i = fe_face_values.shape_value(i, q);
+
+              for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+                const unsigned int cj = m_fe.system_to_component_index(j).first;
+                if (cj >= 4) {
+                  continue;
+                }
+                const double phi_j = fe_face_values.shape_value(j, q);
+                const double dH =
+                    0.5 * (n[0] * A[ci][cj] + n[1] * B[ci][cj]) +
+                    0.5 * lam * ((ci == cj) ? 1.0 : 0.0);
+                cell_matrix(i, j) += -phi_i * dH * phi_j * JxW;
+              }
+            }
+          }
+        }
+      }
+
+    for (unsigned int i = 0; i < dofs_per_cell; ++i)
+      for (unsigned int j = 0; j < dofs_per_cell; ++j)
+        m_system_matrix.add(local_dof_indices[i], local_dof_indices[j],
+                            cell_matrix(i, j));
+  }
+
+  std::cout << "[LifeX] Analytic convective assembly complete ("
+            << m_system_matrix.n_nonzero_elements()
+            << " non-zero entries)." << std::endl;
+
+  if (enable_viscous_fd_fallback) {
+    dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
+    dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
+
+    dealii::FEValues<2> fe_values(m_fe, quadrature_formula,
+                                  dealii::update_values |
+                                      dealii::update_gradients |
+                                      dealii::update_JxW_values |
+                                      dealii::update_quadrature_points);
+
+    dealii::FEFaceValues<2> fe_face_values(
+        m_fe, face_quadrature_formula,
+        dealii::update_values | dealii::update_gradients |
+            dealii::update_normal_vectors | dealii::update_JxW_values);
+
+    const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+    dealii::FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
+    std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
+
+    const double fd_component_floor[5] = {
+        std::max(m_rho_inf, 1.0e-6),
+        std::max(m_rho_inf * std::max(std::abs(m_u_inf), 1.0), 1.0e-6),
+        std::max(m_rho_inf * std::max(std::abs(m_v_inf), 1.0), 1.0e-6),
+        std::max(m_rho_inf * std::max(std::abs(m_E_inf), 1.0), 1.0e-6),
+        std::max(m_rho_inf * std::max(std::abs(m_nu_tilde_inf), 1.0e-6), 1.0e-12)};
+
+    auto fd_delta = [&](const unsigned int comp, const double value) {
+      const double magnitude = std::max(std::abs(value), fd_component_floor[comp]);
+      return std::max(m_fd_eps * magnitude, 1.0e-14);
+    };
+
+    dealii::Vector<double> cell_rhs_plus(dofs_per_cell);
+    dealii::Vector<double> cell_rhs_base(dofs_per_cell);
+
+    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+      fe_values.reinit(cell);
+      cell->get_dof_indices(local_dof_indices);
+      cell_matrix = 0.0;
+
+      cell_rhs_base = 0.0;
+      assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
+                                      m_solution, cell_rhs_base);
+
+      for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+        const auto gj = local_dof_indices[j];
+        const unsigned int cj = m_fe.system_to_component_index(j).first;
+        const double eps = fd_delta(cj, m_solution(gj));
+
+        m_solution(gj) += eps;
+        cell_rhs_plus = 0.0;
+        assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
+                                        m_solution, cell_rhs_plus);
+        m_solution(gj) -= eps;
+
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          cell_matrix(i, j) = (cell_rhs_plus(i) - cell_rhs_base(i)) / eps;
+        }
+      }
+
+      for (unsigned int i = 0; i < dofs_per_cell; ++i)
+        for (unsigned int j = 0; j < dofs_per_cell; ++j)
+          m_system_matrix.add(local_dof_indices[i], local_dof_indices[j],
+                              cell_matrix(i, j));
+    }
+
+    std::cout << "[LifeX] Remainder FD assembly complete (mixed Jacobian ready, "
+              << m_system_matrix.n_nonzero_elements()
+              << " non-zero entries)." << std::endl;
+  }
+}
+
 // -----------------------------------------------------------------
 // Newton solver
 // -----------------------------------------------------------------
@@ -732,12 +1352,21 @@ void CFD_LifeX::solve() {
 
   const std::string fd_scheme_str = getParameter("fd_scheme");
   if (!fd_scheme_str.empty()) {
-    if (fd_scheme_str == "forward" || fd_scheme_str == "centered") {
+    if (fd_scheme_str == "forward" || fd_scheme_str == "centered" ||
+        fd_scheme_str == "analytic") {
       m_fd_scheme = fd_scheme_str;
     } else {
       throw std::runtime_error("[LifeX] Unsupported fd_scheme: " + fd_scheme_str +
-                               " (allowed: forward|centered)");
+                               " (allowed: forward|centered|analytic)");
     }
+  }
+
+  const std::string debug_probes_str = getParameter("debug_probes");
+  if (!debug_probes_str.empty()) {
+    m_debug_probes = (debug_probes_str == "1" || debug_probes_str == "true" ||
+                      debug_probes_str == "TRUE" || debug_probes_str == "on" ||
+                      debug_probes_str == "ON" || debug_probes_str == "yes" ||
+                      debug_probes_str == "YES");
   }
 
   const std::string unsteady_mode_str = getParameter("unsteady_mode");
@@ -813,6 +1442,7 @@ void CFD_LifeX::solve() {
             << "        fd_scheme = " << m_fd_scheme << std::endl
             << "        newton_rel_tol = " << m_newton_tolerance << std::endl
             << "        newton_abs_tol = " << m_newton_abs_tolerance << std::endl
+            << "        debug_probes   = " << (m_debug_probes ? "on" : "off") << std::endl
             << "        wall_bid  = " << m_wall_boundary_id << std::endl
             << "        far_bid   = " << m_farfield_boundary_id << std::endl
             << "        output_N  = " << output_freq << std::endl
@@ -861,6 +1491,10 @@ void CFD_LifeX::solve() {
     const double initial_residual_norm = residual_norm;
 
     std::cout << "[LifeX]   Initial residual |R0| = " << residual_norm << std::endl;
+    if (m_debug_probes) {
+      const double max_cfl = computeMaxCfl();
+      std::cout << "[LifeX]   DIAG: Max CFL in domain = " << max_cfl << std::endl;
+    }
 
     for (unsigned int iteration = 0; iteration < m_max_newton_iterations; ++iteration) {
       used_newton_iterations = iteration + 1;
@@ -949,6 +1583,24 @@ void CFD_LifeX::solve() {
       if (iteration < 3) {
         std::cout << "[LifeX]   DIAG: δU·R = " << dir_deriv
                   << "  (should be < 0 for descent)" << std::endl;
+
+        if (m_debug_probes) {
+          std::vector<double> comp_dot(5, 0.0);
+          std::vector<dealii::types::global_dof_index> dot_dof_indices(m_fe.dofs_per_cell);
+          for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+            cell->get_dof_indices(dot_dof_indices);
+            for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+              const unsigned int comp = m_fe.system_to_component_index(i).first;
+              const auto gi = dot_dof_indices[i];
+              comp_dot[comp] += m_newton_update(gi) * m_system_rhs(gi);
+            }
+          }
+          const std::vector<std::string> cn = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
+          std::cout << "[LifeX]   DIAG: δU·R components:" << std::endl;
+          for (int c = 0; c < 5; ++c) {
+            std::cout << "[LifeX]     " << cn[c] << " = " << comp_dot[c] << std::endl;
+          }
+        }
 
         // Per-component update norms
         std::vector<double> comp_upd_l2(5, 0.0);
@@ -1086,6 +1738,46 @@ void CFD_LifeX::solve() {
       time_step_converged = false;
 
     if (!time_step_converged) {
+      if (m_debug_probes) {
+        bool has_non_finite = false;
+        unsigned int first_bad_row = 0;
+        unsigned int first_bad_col = 0;
+        double max_abs_entry = 0.0;
+        unsigned int max_abs_row = 0;
+        unsigned int max_abs_col = 0;
+        unsigned int huge_entries = 0;
+
+        for (unsigned int row = 0; row < m_system_matrix.m(); ++row) {
+          for (dealii::SparseMatrix<double>::const_iterator it = m_system_matrix.begin(row);
+               it != m_system_matrix.end(row); ++it) {
+            const double val = it->value();
+            const double av = std::abs(val);
+            if (av > max_abs_entry) {
+              max_abs_entry = av;
+              max_abs_row = it->row();
+              max_abs_col = it->column();
+            }
+            if (av > 1.0e30) {
+              ++huge_entries;
+            }
+            if (!std::isfinite(val) && !has_non_finite) {
+              has_non_finite = true;
+              first_bad_row = it->row();
+              first_bad_col = it->column();
+            }
+          }
+        }
+
+        std::cerr << "[LifeX]   DIAG: Jacobian health report:" << std::endl
+                  << "[LifeX]     max|J_ij| = " << max_abs_entry
+                  << " at (" << max_abs_row << ", " << max_abs_col << ")" << std::endl
+                  << "[LifeX]     entries with |J_ij|>1e30 = " << huge_entries << std::endl;
+        if (has_non_finite) {
+          std::cerr << "[LifeX]     first non-finite entry at ("
+                    << first_bad_row << ", " << first_bad_col << ")" << std::endl;
+        }
+      }
+
       std::cerr << "\n[LifeX] ╔══════════════════════════════════════════════════════╗" << std::endl;
       std::cerr << "[LifeX] ║  Newton did NOT converge at physical step " << time_step
                 << " (t = " << current_time << " s)" << std::endl;

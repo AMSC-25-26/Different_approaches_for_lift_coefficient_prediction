@@ -1,0 +1,2 @@
+/usr/bin/ar qc libcfd_core.a CMakeFiles/cfd_core.dir/src/Mesh.cpp.o CMakeFiles/cfd_core.dir/src/CFD.cpp.o CMakeFiles/cfd_core.dir/src/CFD_OpenFOAM.cpp.o CMakeFiles/cfd_core.dir/src/CFD_LifeX.cpp.o
+/usr/bin/ranlib libcfd_core.a

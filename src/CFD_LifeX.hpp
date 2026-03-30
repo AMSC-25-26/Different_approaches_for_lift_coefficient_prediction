@@ -98,6 +98,9 @@ private:
   double m_ptc_cfl_growth = 2.0;  ///< CFL growth factor on Newton convergence
   double m_h_min = 1.0;           ///< Minimum cell diameter (computed from mesh)
 
+  // Runtime debug probes for Newton/FD diagnostics
+  bool m_debug_probes = false;
+
   // Physical constants for viscous / SA model
   // Default corresponds to approximately Re ~ 1000 for ISA 5000 m and c_ref=1.
   // Can be overridden at runtime with parameters "mu_inf" or "reynolds_target".
@@ -150,6 +153,33 @@ private:
       dealii::FEValues<2>& fe_values,
       dealii::FEFaceValues<2>& fe_face_values,
       dealii::Vector<double>& cell_rhs);
+
+    /**
+     * @brief Assemble only non-convective terms (viscous + SA closure terms)
+     * on one cell from an arbitrary state vector.
+     *
+     * Used by analytic mode with FD fallback to avoid double-counting
+     * convective derivatives: J = J_conv_analytic + J_remainder_FD.
+     */
+    void assembleRemainderResidualOnCell(
+      const dealii::DoFHandler<2>::active_cell_iterator& cell,
+      dealii::FEValues<2>& fe_values,
+      dealii::FEFaceValues<2>& fe_face_values,
+      const dealii::Vector<double>& state,
+      dealii::Vector<double>& cell_rhs) const;
+
+  /** @brief Compute max CFL = |u| dt / h over active cells using current solution. */
+  double computeMaxCfl() const;
+
+  /**
+   * @brief Assemble analytic convective Jacobian skeleton.
+   *
+   * This hook is the entry point for a future analytic (or semi-analytic)
+   * linearization path. Current implementation builds convective analytic terms
+   * and optionally adds FD derivatives of the non-convective remainder
+   * (viscous + SA closure terms) when analytic_viscous_fallback_fd is enabled.
+   */
+  void assembleAnalyticConvectiveJacobian();
 };
 
 #endif // CFD_LIFEX_HPP

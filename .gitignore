@@ -12,3 +12,6 @@ output/*.csv
 output/lifex/*
 output/lifex/solution.vtk
 output/lifex/solution.vtu
+output/smoke_forward2/*.csv
+output/smoke_pbs_analytic_euler_strict/*.vtu
+output/smoke_pbs_analytic_euler_strict/*.csv

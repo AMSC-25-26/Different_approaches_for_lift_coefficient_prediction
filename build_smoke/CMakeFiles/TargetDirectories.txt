@@ -1,0 +1,6 @@
+/work/u10834099/Ice_acceleration_model_on_airplane_wing/build_smoke/CMakeFiles/cfd_core.dir
+/work/u10834099/Ice_acceleration_model_on_airplane_wing/build_smoke/CMakeFiles/example_cfd.dir
+/work/u10834099/Ice_acceleration_model_on_airplane_wing/build_smoke/CMakeFiles/run.dir
+/work/u10834099/Ice_acceleration_model_on_airplane_wing/build_smoke/CMakeFiles/run_serial.dir
+/work/u10834099/Ice_acceleration_model_on_airplane_wing/build_smoke/CMakeFiles/edit_cache.dir
+/work/u10834099/Ice_acceleration_model_on_airplane_wing/build_smoke/CMakeFiles/rebuild_cache.dir

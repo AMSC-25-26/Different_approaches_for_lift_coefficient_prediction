@@ -120,8 +120,27 @@ OUTPUT_ROOT="dataset_paper" \
 - NEWTON_TOL
   - tolleranza residuo Newton
 
+- NEWTON_ABS_TOL
+  - tolleranza assoluta residuo Newton
+
 - FD_EPS
   - perturbazione per Jacobiano numerico (finite differences)
+
+- FD_SCHEME
+  - schema Jacobiano: `forward`, `centered`, `analytic`
+  - nota: `analytic` usa attualmente fallback temporaneo Forward-FD quando
+    `ANALYTIC_VISCOUS_FALLBACK_FD=1`
+
+- NEWTON_MAX_BACKTRACK
+  - massimo numero di riduzioni del passo Newton nella line search
+
+- DEBUG_PROBES
+  - abilita stampe diagnostiche aggiuntive (0/1)
+
+- ANALYTIC_VISCOUS_FALLBACK_FD
+  - controllo fallback della modalita' `analytic` (0/1)
+  - `1`: non fallisce subito e usa fallback temporaneo Forward-FD
+  - `0`: fail-fast esplicito per validare il percorso analytic puro
 
 ## 7) Dove finiscono i risultati
 
