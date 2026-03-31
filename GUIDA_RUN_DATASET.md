@@ -127,9 +127,11 @@ OUTPUT_ROOT="dataset_paper" \
   - perturbazione per Jacobiano numerico (finite differences)
 
 - FD_SCHEME
-  - schema Jacobiano: `forward`, `centered`, `analytic`
-  - nota: `analytic` usa attualmente fallback temporaneo Forward-FD quando
+  - schema Jacobiano: `forward`, `centered`, `analytic`, `analytic_ad`
+  - `analytic`: Jacobiano convettivo analitico + remainder via FD quando
     `ANALYTIC_VISCOUS_FALLBACK_FD=1`
+  - `analytic_ad`: Jacobiano convettivo analitico + remainder via AD Sacado
+    (richiede build con Trilinos/Sacado)
 
 - NEWTON_MAX_BACKTRACK
   - massimo numero di riduzioni del passo Newton nella line search

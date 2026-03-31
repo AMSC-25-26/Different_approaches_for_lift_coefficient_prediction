@@ -997,34 +997,7 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
   std::cout << "[LifeX]   analytic_viscous_fallback_fd = "
             << (enable_viscous_fd_fallback ? "on" : "off") << std::endl;
 
-  if (m_fd_scheme == "analytic_ad") {
-#ifdef DEAL_II_WITH_TRILINOS
-    std::cout << "[LifeX] Assembling AD Remainder Jacobian..." << std::endl;
-    dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
-    dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
-    dealii::FEValues<2> fe_values(m_fe, quadrature_formula, dealii::update_values | dealii::update_gradients | dealii::update_JxW_values | dealii::update_quadrature_points);
-    dealii::FEFaceValues<2> fe_face_values(m_fe, face_quadrature_formula, dealii::update_values | dealii::update_gradients | dealii::update_normal_vectors | dealii::update_JxW_values);
-
-    const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
-    dealii::FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
-    std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
-
-    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-      fe_values.reinit(cell);
-      cell_matrix = 0.0;
-      assembleRemainderJacobianSacado(cell, fe_values, fe_face_values, m_solution, cell_matrix);
-
-      cell->get_dof_indices(local_dof_indices);
-      for (unsigned int i = 0; i < dofs_per_cell; ++i)
-        for (unsigned int j = 0; j < dofs_per_cell; ++j)
-          m_system_matrix.add(local_dof_indices[i], local_dof_indices[j], cell_matrix(i, j));
-    }
-    std::cout << "[LifeX] AD Remainder assembly complete (mixed Jacobian ready, "
-              << m_system_matrix.n_nonzero_elements() << " non-zero entries)." << std::endl;
-#else
-    throw std::runtime_error("[LifeX] analytic_ad requested but Sacado (Trilinos) is not compiled!");
-#endif
-  } else if (enable_viscous_fd_fallback) {
+  if (enable_viscous_fd_fallback) {
     std::cout << "[LifeX]   Temporary fallback active: assembling mixed Jacobian "
                  "J = J_conv_analytic + J_remainder_FD."
               << std::endl;
@@ -1450,11 +1423,11 @@ void CFD_LifeX::solve() {
   const std::string fd_scheme_str = getParameter("fd_scheme");
   if (!fd_scheme_str.empty()) {
     if (fd_scheme_str == "forward" || fd_scheme_str == "centered" ||
-        fd_scheme_str == "analytic") {
+        fd_scheme_str == "analytic" || fd_scheme_str == "analytic_ad") {
       m_fd_scheme = fd_scheme_str;
     } else {
       throw std::runtime_error("[LifeX] Unsupported fd_scheme: " + fd_scheme_str +
-                               " (allowed: forward|centered|analytic)");
+                               " (allowed: forward|centered|analytic|analytic_ad)");
     }
   }
 

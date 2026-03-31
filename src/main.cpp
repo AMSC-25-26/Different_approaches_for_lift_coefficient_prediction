@@ -92,7 +92,7 @@ int main(int argc, char *argv[])
                     << "                     [--mach=M] [--rho_inf=kg_m3] [--p_inf=Pa] [--c_ref=m]\n"
                     << "                     [--time_dt=s] [--time_end=s] [--time_ramp=s]\n"
                     << "                     [--output_freq=N] [--output_dir=path] [--force_csv=name]\n"
-                    << "                     [--newton_max_iter=N] [--newton_tol=val] [--newton_abs_tol=val] [--fd_eps=val] [--fd_scheme=forward|centered|analytic]\n"
+                    << "                     [--newton_max_iter=N] [--newton_tol=val] [--newton_abs_tol=val] [--fd_eps=val] [--fd_scheme=forward|centered|analytic|analytic_ad]\n"
                     << "                     [--newton_max_backtrack=N] [--wall_boundary_id=id] [--farfield_boundary_id=id] [--debug_probes=0|1]\n"
                     << "                     [--analytic_viscous_fallback_fd=0|1] [--remainder_fd_scheme=forward|centered]\n";
                 return 0;
