@@ -1257,6 +1257,19 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
     dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
     dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
 
+    std::string remainder_fd_scheme = getParameter("remainder_fd_scheme");
+    if (remainder_fd_scheme.empty()) {
+      remainder_fd_scheme = "forward";
+    }
+    if (remainder_fd_scheme != "forward" && remainder_fd_scheme != "centered") {
+      throw std::runtime_error("[LifeX] Unsupported remainder_fd_scheme: " +
+                               remainder_fd_scheme +
+                               " (allowed: forward|centered)");
+    }
+    const bool use_centered_remainder_fd = (remainder_fd_scheme == "centered");
+    std::cout << "[LifeX]   remainder_fd_scheme = " << remainder_fd_scheme
+              << std::endl;
+
     dealii::FEValues<2> fe_values(m_fe, quadrature_formula,
                                   dealii::update_values |
                                       dealii::update_gradients |
@@ -1285,6 +1298,7 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
     };
 
     dealii::Vector<double> cell_rhs_plus(dofs_per_cell);
+    dealii::Vector<double> cell_rhs_minus(dofs_per_cell);
     dealii::Vector<double> cell_rhs_base(dofs_per_cell);
 
     for (const auto &cell : m_dof_handler.active_cell_iterators()) {
@@ -1301,14 +1315,33 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
         const unsigned int cj = m_fe.system_to_component_index(j).first;
         const double eps = fd_delta(cj, m_solution(gj));
 
-        m_solution(gj) += eps;
-        cell_rhs_plus = 0.0;
-        assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
-                                        m_solution, cell_rhs_plus);
-        m_solution(gj) -= eps;
+        if (use_centered_remainder_fd) {
+          m_solution(gj) += eps;
+          cell_rhs_plus = 0.0;
+          assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
+                                          m_solution, cell_rhs_plus);
 
-        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-          cell_matrix(i, j) = (cell_rhs_plus(i) - cell_rhs_base(i)) / eps;
+          m_solution(gj) -= 2.0 * eps;
+          cell_rhs_minus = 0.0;
+          assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
+                                          m_solution, cell_rhs_minus);
+
+          m_solution(gj) += eps;
+
+          for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+            cell_matrix(i, j) =
+                (cell_rhs_plus(i) - cell_rhs_minus(i)) / (2.0 * eps);
+          }
+        } else {
+          m_solution(gj) += eps;
+          cell_rhs_plus = 0.0;
+          assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
+                                          m_solution, cell_rhs_plus);
+          m_solution(gj) -= eps;
+
+          for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+            cell_matrix(i, j) = (cell_rhs_plus(i) - cell_rhs_base(i)) / eps;
+          }
         }
       }
 

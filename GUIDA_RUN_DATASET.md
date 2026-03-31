@@ -142,6 +142,11 @@ OUTPUT_ROOT="dataset_paper" \
   - `1`: non fallisce subito e usa fallback temporaneo Forward-FD
   - `0`: fail-fast esplicito per validare il percorso analytic puro
 
+- REMAINDER_FD_SCHEME
+  - schema FD usato solo per il residuo remainder (viscoso + SA) quando
+    `fd_scheme=analytic` e `ANALYTIC_VISCOUS_FALLBACK_FD=1`
+  - valori ammessi: `forward`, `centered`
+
 ## 7) Dove finiscono i risultati
 
 Per ogni caso i risultati vengono sincronizzati in:
