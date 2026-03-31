@@ -110,11 +110,11 @@ void CFD_LifeX::assemble() {
   const std::string fd_scheme_str = getParameter("fd_scheme");
   if (!fd_scheme_str.empty()) {
     if (fd_scheme_str == "forward" || fd_scheme_str == "centered" ||
-        fd_scheme_str == "analytic") {
+        fd_scheme_str == "analytic" || fd_scheme_str == "analytic_ad") {
       m_fd_scheme = fd_scheme_str;
     } else {
       throw std::runtime_error("[LifeX] Unsupported fd_scheme: " + fd_scheme_str +
-                               " (allowed: forward|centered|analytic)");
+                               " (allowed: forward|centered|analytic|analytic_ad)");
     }
   }
 
@@ -181,6 +181,16 @@ void CFD_LifeX::assemble() {
     m_solution.reinit(m_dof_handler.n_dofs());
     m_newton_update.reinit(m_dof_handler.n_dofs());
     m_system_rhs.reinit(m_dof_handler.n_dofs());
+    m_solution_old.reinit(m_dof_handler.n_dofs());
+
+    m_dof_block.assign(m_dof_handler.n_dofs(), 0);
+    std::vector<dealii::types::global_dof_index> block_dofs(m_fe.dofs_per_cell);
+    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+      cell->get_dof_indices(block_dofs);
+      for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+        m_dof_block[block_dofs[i]] = (m_fe.system_to_component_index(i).first == 4) ? 1 : 0;
+      }
+    }
 
     std::cout << "[LifeX] Linear algebra allocated: "
               << m_sparsity_pattern.n_nonzero_elements()
@@ -866,7 +876,7 @@ void CFD_LifeX::assembleLinearized() {
         "[LifeX] Cannot linearize before assembly. Call assemble() first.");
   }
 
-  if (m_fd_scheme == "analytic") {
+  if (m_fd_scheme == "analytic" || m_fd_scheme == "analytic_ad") {
     assembleAnalyticConvectiveJacobian();
     return;
   }
@@ -987,7 +997,34 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
   std::cout << "[LifeX]   analytic_viscous_fallback_fd = "
             << (enable_viscous_fd_fallback ? "on" : "off") << std::endl;
 
-  if (enable_viscous_fd_fallback) {
+  if (m_fd_scheme == "analytic_ad") {
+#ifdef DEAL_II_WITH_TRILINOS
+    std::cout << "[LifeX] Assembling AD Remainder Jacobian..." << std::endl;
+    dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
+    dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
+    dealii::FEValues<2> fe_values(m_fe, quadrature_formula, dealii::update_values | dealii::update_gradients | dealii::update_JxW_values | dealii::update_quadrature_points);
+    dealii::FEFaceValues<2> fe_face_values(m_fe, face_quadrature_formula, dealii::update_values | dealii::update_gradients | dealii::update_normal_vectors | dealii::update_JxW_values);
+
+    const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+    dealii::FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
+    std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
+
+    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+      fe_values.reinit(cell);
+      cell_matrix = 0.0;
+      assembleRemainderJacobianSacado(cell, fe_values, fe_face_values, m_solution, cell_matrix);
+
+      cell->get_dof_indices(local_dof_indices);
+      for (unsigned int i = 0; i < dofs_per_cell; ++i)
+        for (unsigned int j = 0; j < dofs_per_cell; ++j)
+          m_system_matrix.add(local_dof_indices[i], local_dof_indices[j], cell_matrix(i, j));
+    }
+    std::cout << "[LifeX] AD Remainder assembly complete (mixed Jacobian ready, "
+              << m_system_matrix.n_nonzero_elements() << " non-zero entries)." << std::endl;
+#else
+    throw std::runtime_error("[LifeX] analytic_ad requested but Sacado (Trilinos) is not compiled!");
+#endif
+  } else if (enable_viscous_fd_fallback) {
     std::cout << "[LifeX]   Temporary fallback active: assembling mixed Jacobian "
                  "J = J_conv_analytic + J_remainder_FD."
               << std::endl;
@@ -1253,7 +1290,34 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
             << m_system_matrix.n_nonzero_elements()
             << " non-zero entries)." << std::endl;
 
-  if (enable_viscous_fd_fallback) {
+  if (m_fd_scheme == "analytic_ad") {
+#ifdef DEAL_II_WITH_TRILINOS
+    std::cout << "[LifeX] Assembling AD Remainder Jacobian..." << std::endl;
+    dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
+    dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
+    dealii::FEValues<2> fe_values(m_fe, quadrature_formula, dealii::update_values | dealii::update_gradients | dealii::update_JxW_values | dealii::update_quadrature_points);
+    dealii::FEFaceValues<2> fe_face_values(m_fe, face_quadrature_formula, dealii::update_values | dealii::update_gradients | dealii::update_normal_vectors | dealii::update_JxW_values);
+
+    const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+    dealii::FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
+    std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
+
+    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+      fe_values.reinit(cell);
+      cell_matrix = 0.0;
+      assembleRemainderJacobianSacado(cell, fe_values, fe_face_values, m_solution, cell_matrix);
+
+      cell->get_dof_indices(local_dof_indices);
+      for (unsigned int i = 0; i < dofs_per_cell; ++i)
+        for (unsigned int j = 0; j < dofs_per_cell; ++j)
+          m_system_matrix.add(local_dof_indices[i], local_dof_indices[j], cell_matrix(i, j));
+    }
+    std::cout << "[LifeX] AD Remainder assembly complete (mixed Jacobian ready, "
+              << m_system_matrix.n_nonzero_elements() << " non-zero entries)." << std::endl;
+#else
+    throw std::runtime_error("[LifeX] analytic_ad requested but Sacado (Trilinos) is not compiled!");
+#endif
+  } else if (enable_viscous_fd_fallback) {
     dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
     dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
 
@@ -1553,6 +1617,26 @@ void CFD_LifeX::solve() {
       // 1. Assemble Jacobian J = ∂R/∂U (includes M/Δt term)
       assembleLinearized();
 
+      if (m_segregated_solver) {
+        // Zero out NS <-> SA cross blocks for weak coupling
+        unsigned int zeros_applied = 0;
+        for (unsigned int row = 0; row < m_system_matrix.m(); ++row) {
+          const unsigned int rb = m_dof_block[row];
+          for (auto it = m_system_matrix.begin(row); it != m_system_matrix.end(row); ++it) {
+            if (rb != m_dof_block[it->column()]) {
+              if (it->value() != 0.0) {
+                it->value() = 0.0; // Break cross-coupling
+                zeros_applied++;
+              }
+            }
+          }
+        }
+        if (m_debug_probes && iteration == 0) {
+          std::cout << "[LifeX]   DIAG: Segregated solver applied. " 
+                    << zeros_applied << " cross-coupling entries zeroed." << std::endl;
+        }
+      }
+
       // Jacobian sanity check: avoid calling direct solver on invalid matrix.
       {
         bool invalid_matrix = false;
@@ -1670,19 +1754,23 @@ void CFD_LifeX::solve() {
         m_solution = solution_backup;
         m_solution.add(omega, m_newton_update);
 
-        // Clamp to physical realizability
+        // Verify physical realizability (Positivity Limiters)
+        bool positivity_violated = false;
         {
           std::vector<dealii::types::global_dof_index> local_dof_indices(m_fe.dofs_per_cell);
           const double rho_min = 1.0e-3 * m_rho_inf;
           const double p_min   = 1.0e-3 * m_p_inf;
           for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+            if (positivity_violated) break;
             cell->get_dof_indices(local_dof_indices);
             for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
               const unsigned int comp = m_fe.system_to_component_index(i).first;
               const auto idx = local_dof_indices[i];
-              if (comp == 0 && m_solution(idx) < rho_min) m_solution(idx) = rho_min;
-              else if (comp == 4 && m_solution(idx) < 0.0) m_solution(idx) = 0.0;
+              if (comp == 0 && m_solution(idx) < rho_min) { positivity_violated = true; break; }
+              else if (comp == 4 && m_solution(idx) < 0.0) { positivity_violated = true; break; }
             }
+            if (positivity_violated) break;
+            
             for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
               const unsigned int comp = m_fe.system_to_component_index(i).first;
               if (comp == 3) {
@@ -1700,10 +1788,15 @@ void CFD_LifeX::solve() {
                                   std::max(rho_v_node, rho_min);
                 const double rhoE_min = ke + p_min / (gamma_gas - 1.0);
                 const auto idx = local_dof_indices[i];
-                if (m_solution(idx) < rhoE_min) m_solution(idx) = rhoE_min;
+                if (m_solution(idx) < rhoE_min) { positivity_violated = true; break; }
               }
             }
           }
+        }
+
+        if (positivity_violated) {
+          omega *= 0.5;
+          continue; // Reject this step size and try smaller omega, no residual assembly needed
         }
 
         assembleResidual();

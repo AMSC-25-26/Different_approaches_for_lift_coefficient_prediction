@@ -29,6 +29,7 @@ add_library(cfd_core STATIC
     src/CFD.cpp
     src/CFD_OpenFOAM.cpp
     src/CFD_LifeX.cpp
+    src/CFD_LifeX_Sacado.cpp
 )
 
 target_include_directories(cfd_core PUBLIC
@@ -59,3 +60,6 @@ add_custom_target(run_serial
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     COMMENT "Running example_cfd in serial mode..."
 )
+
+add_executable(test_sacado test_sacado.cpp)
+target_link_libraries(test_sacado PRIVATE cfd_core)

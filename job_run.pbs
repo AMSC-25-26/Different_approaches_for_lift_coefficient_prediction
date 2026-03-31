@@ -56,6 +56,7 @@ FARFIELD_BOUNDARY_ID="${FARFIELD_BOUNDARY_ID:-2}"
 DEBUG_PROBES="${DEBUG_PROBES:-0}"
 ANALYTIC_VISCOUS_FALLBACK_FD="${ANALYTIC_VISCOUS_FALLBACK_FD:-1}"
 REMAINDER_FD_SCHEME="${REMAINDER_FD_SCHEME:-forward}"
+SEGREGATED_SOLVER="${SEGREGATED_SOLVER:-0}"
 
 echo "[run] Parametri caso:" | tee -a "${LIVE_LOG}"
 echo "      ALPHA=${ALPHA}, RE=${REYNOLDS_TARGET}, MU=${MU_INF}" | tee -a "${LIVE_LOG}"
@@ -82,6 +83,7 @@ CMD=(
   "--debug_probes=${DEBUG_PROBES}"
   "--analytic_viscous_fallback_fd=${ANALYTIC_VISCOUS_FALLBACK_FD}"
   "--remainder_fd_scheme=${REMAINDER_FD_SCHEME}"
+  "--segregated_solver=${SEGREGATED_SOLVER}"
 )
 
 if [[ -n "${REYNOLDS_TARGET}" ]]; then

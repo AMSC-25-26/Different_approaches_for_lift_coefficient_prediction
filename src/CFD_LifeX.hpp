@@ -112,6 +112,8 @@ private:
 
   // Unsteady simulation and time-stepping parameters
   bool m_unsteady_mode = false;          ///< Enable unsteady mode
+  bool m_segregated_solver = false;      ///< Enable segregated solver (weak NS-SA)
+  std::vector<unsigned int> m_dof_block; ///< 0 for NS, 1 for SA
   double m_dt = 0.001;                   ///< Time step size [s]
   double m_t_ramp = 40.0;                ///< Ramp duration [s]
   double m_t_end = 40.0;                 ///< End time [s]
@@ -167,6 +169,15 @@ private:
       dealii::FEFaceValues<2>& fe_face_values,
       const dealii::Vector<double>& state,
       dealii::Vector<double>& cell_rhs) const;
+
+#ifdef DEAL_II_WITH_TRILINOS
+    void assembleRemainderJacobianSacado(
+      const dealii::DoFHandler<2>::active_cell_iterator& cell,
+      dealii::FEValues<2>& fe_values,
+      dealii::FEFaceValues<2>& fe_face_values,
+      const dealii::Vector<double>& state,
+      dealii::FullMatrix<double>& cell_matrix) const;
+#endif
 
   /** @brief Compute max CFL = |u| dt / h over active cells using current solution. */
   double computeMaxCfl() const;
