@@ -1439,6 +1439,17 @@ void CFD_LifeX::solve() {
                       debug_probes_str == "YES");
   }
 
+  const std::string segregated_solver_str = getParameter("segregated_solver");
+  if (!segregated_solver_str.empty()) {
+    m_segregated_solver = (segregated_solver_str == "1" ||
+                           segregated_solver_str == "true" ||
+                           segregated_solver_str == "TRUE" ||
+                           segregated_solver_str == "on" ||
+                           segregated_solver_str == "ON" ||
+                           segregated_solver_str == "yes" ||
+                           segregated_solver_str == "YES");
+  }
+
   const std::string unsteady_mode_str = getParameter("unsteady_mode");
   if (!unsteady_mode_str.empty()) {
     const std::string normalized = unsteady_mode_str;
@@ -1513,6 +1524,7 @@ void CFD_LifeX::solve() {
             << "        newton_rel_tol = " << m_newton_tolerance << std::endl
             << "        newton_abs_tol = " << m_newton_abs_tolerance << std::endl
             << "        debug_probes   = " << (m_debug_probes ? "on" : "off") << std::endl
+            << "        segregated     = " << (m_segregated_solver ? "on" : "off") << std::endl
             << "        wall_bid  = " << m_wall_boundary_id << std::endl
             << "        far_bid   = " << m_farfield_boundary_id << std::endl
             << "        output_N  = " << output_freq << std::endl
@@ -1641,6 +1653,21 @@ void CFD_LifeX::solve() {
         dealii::SparseDirectUMFPACK direct_solver;
         direct_solver.initialize(m_system_matrix);
         direct_solver.solve(m_newton_update);
+
+        // Linear solve diagnostic: r_lin = J * dU + R should be near zero.
+        // Useful to distinguish Jacobian quality issues from linear solve failures.
+        dealii::Vector<double> linear_residual(m_newton_update.size());
+        m_system_matrix.vmult(linear_residual, m_newton_update);
+        linear_residual += m_system_rhs;
+        const double linear_residual_norm = linear_residual.l2_norm();
+        const double rhs_norm = std::max(m_system_rhs.l2_norm(), 1.0e-30);
+        const double linear_residual_rel = linear_residual_norm / rhs_norm;
+
+        if (m_debug_probes || iteration < 2) {
+          std::cout << "[LifeX]   DIAG: linear solve |J*dU+R| = "
+                    << linear_residual_norm
+                    << "  rel = " << linear_residual_rel << std::endl;
+        }
       } catch (const std::exception &e) {
         std::cerr << "[LifeX]   WARNING: linear solve failed at step "
                   << time_step << " iteration " << (iteration + 1)

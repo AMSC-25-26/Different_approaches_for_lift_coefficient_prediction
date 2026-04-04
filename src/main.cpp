@@ -150,6 +150,7 @@ int main(int argc, char *argv[])
         setParamFromCli("debug_probes", "0");
         setParamFromCli("analytic_viscous_fallback_fd", "1");
         setParamFromCli("remainder_fd_scheme", "forward");
+        setParamFromCli("segregated_solver", "0");
 
         // Unsteady simulation controls
         setParamFromCli("unsteady_mode", "true");
