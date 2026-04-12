@@ -20,6 +20,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <random>
 #include <stdexcept>
 
 // =================================================================
@@ -217,6 +218,44 @@ void CFD_LifeX::assemble() {
       initializeSolutionToFreestream();
     }
 
+    // Option B (alternative): enforce rho*nu_tilde = 0 on wall SA DoFs at init.
+    // Keep enabled by default to avoid any non-zero wall SA seed before ramp ends.
+    const std::string sa_wall_zero_str = getParameter("sa_init_enforce_wall_zero");
+    const bool enforce_sa_wall_zero = sa_wall_zero_str.empty() ||
+                                      sa_wall_zero_str == "1" ||
+                                      sa_wall_zero_str == "true" ||
+                                      sa_wall_zero_str == "TRUE" ||
+                                      sa_wall_zero_str == "on" ||
+                                      sa_wall_zero_str == "ON" ||
+                                      sa_wall_zero_str == "yes" ||
+                                      sa_wall_zero_str == "YES";
+    if (enforce_sa_wall_zero) {
+      const dealii::ComponentMask sa_mask =
+          m_fe.component_mask(dealii::FEValuesExtractors::Scalar(4));
+      std::set<dealii::types::boundary_id> wall_ids = {m_wall_boundary_id};
+      const dealii::IndexSet wall_sa_dofs =
+          dealii::DoFTools::extract_boundary_dofs(
+              m_dof_handler, sa_mask, wall_ids);
+
+      unsigned int n_zeroed = 0;
+      for (const auto i : wall_sa_dofs) {
+        m_solution(i) = 0.0;
+        ++n_zeroed;
+      }
+      std::cout << "[LifeX] Init check: enforced rho_nu~=0 on wall SA DoFs = "
+                << n_zeroed << std::endl;
+    }
+
+    double sa_sq = 0.0;
+    for (unsigned int i = 0; i < m_solution.size(); ++i) {
+      if (m_dof_block_comp[i] == 4) {
+        const double v = m_solution(i);
+        sa_sq += v * v;
+      }
+    }
+    std::cout << "[LifeX] Init check: ||rho_nu~||_L2 = " << std::sqrt(sa_sq)
+              << std::endl;
+
     // Keep the previous-time solution consistent before the first residual
     // assembly; otherwise FEValues sees a 0-sized vector and aborts.
     m_solution_old.reinit(m_dof_handler.n_dofs());
@@ -323,6 +362,7 @@ void CFD_LifeX::assembleResidualOnCell(
     dealii::Vector<double>& cell_rhs) {
 
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+  const bool freeze_sa_residual = (m_ramp_factor < 1.0);
   const unsigned int n_q_points = fe_values.get_quadrature().size();
 
   std::vector<dealii::Vector<double>> sol_v(
@@ -524,6 +564,14 @@ void CFD_LifeX::assembleResidualOnCell(
       }
     }
   }
+
+  if (freeze_sa_residual) {
+    for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+      if (m_fe.system_to_component_index(i).first == 4) {
+        cell_rhs(i) = 0.0;
+      }
+    }
+  }
 }
 
 void CFD_LifeX::assembleRemainderResidualOnCell(
@@ -533,6 +581,7 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
     const dealii::Vector<double> &state,
     dealii::Vector<double> &cell_rhs) const {
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
+  const bool freeze_sa_residual = (m_ramp_factor < 1.0);
   const unsigned int n_q_points = fe_values.get_quadrature().size();
 
   std::vector<dealii::Vector<double>> sol_v(n_q_points, dealii::Vector<double>(5));
@@ -730,6 +779,14 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
       }
     }
   }
+
+  if (freeze_sa_residual) {
+    for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+      if (m_fe.system_to_component_index(i).first == 4) {
+        cell_rhs(i) = 0.0;
+      }
+    }
+  }
 }
 
 // -----------------------------------------------------------------
@@ -801,14 +858,27 @@ void CFD_LifeX::computeFreestreamState() {
                        : std::numeric_limits<double>::infinity();
   std::cout << "        Re    = " << reynolds_num << std::endl;
 
-  // SA freestream: always initialize with ν̃_inf = 3·ν_lam (standard practice).
-  // CLI override via --nu_tilde_inf=<value> for manual control.
+  // SA freestream default policy:
+  // - Re <= 1000: ν̃_inf = 0 (laminar/low-Re startup policy)
+  // - otherwise: ν̃_inf = 3·ν_lam (standard SA practice)
+  // CLI override via --nu_tilde_inf=<value> always takes precedence.
   const double nu_inf = m_mu_inf / m_rho_inf;
   const std::string nu_tilde_str = getParameter("nu_tilde_inf");
   if (!nu_tilde_str.empty()) {
       m_nu_tilde_inf = std::stod(nu_tilde_str);
   } else {
-      m_nu_tilde_inf = 3.0 * nu_inf;
+      double re_for_sa_policy = std::numeric_limits<double>::infinity();
+      if (!re_target_str.empty()) {
+        re_for_sa_policy = std::stod(re_target_str);
+      } else if (m_mu_inf > 0.0) {
+        re_for_sa_policy = (m_rho_inf * m_V_inf * m_c_ref) / m_mu_inf;
+      }
+
+      if (re_for_sa_policy <= 1000.0) {
+        m_nu_tilde_inf = 0.0;
+      } else {
+        m_nu_tilde_inf = 3.0 * nu_inf;
+      }
   }
 
   std::cout << "        ν̃_inf = " << m_nu_tilde_inf << " m²/s" << std::endl;
@@ -897,6 +967,8 @@ void CFD_LifeX::assembleLinearized() {
     return;
   }
 
+  const double frozen_ramp = m_ramp_factor;
+
   const bool use_forward_fd = (m_fd_scheme == "forward");
   std::cout << "[LifeX] Assembling linearized system ("
             << (use_forward_fd ? "Forward FD" : "Centered FD")
@@ -959,6 +1031,7 @@ void CFD_LifeX::assembleLinearized() {
 
       if (use_forward_fd) {
         // Forward FD: J_ij = (R_i(u + eps e_j) - R_i(u)) / eps
+        m_ramp_factor = frozen_ramp;
         m_solution(gj) += eps;
         cell_rhs_plus = 0;
         assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_plus);
@@ -969,10 +1042,12 @@ void CFD_LifeX::assembleLinearized() {
         }
       } else {
         // Centered FD: J_ij = (R_i(u + eps e_j) - R_i(u - eps e_j)) / (2 eps)
+        m_ramp_factor = frozen_ramp;
         m_solution(gj) += eps;
         cell_rhs_plus = 0;
         assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_plus);
 
+        m_ramp_factor = frozen_ramp;
         m_solution(gj) -= 2.0 * eps;
         cell_rhs_minus = 0;
         assembleResidualOnCell(cell, fe_values, fe_face_values, cell_rhs_minus);
@@ -992,6 +1067,8 @@ void CFD_LifeX::assembleLinearized() {
                             cell_matrix(i, j));
   }
 
+  m_ramp_factor = frozen_ramp;
+
   std::cout << "[LifeX] Linearized assembly complete ("
             << m_system_matrix.n_nonzero_elements()
             << " non-zero entries)." << std::endl;
@@ -1000,6 +1077,8 @@ void CFD_LifeX::assembleLinearized() {
 void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
   std::cout << "[LifeX] Assembling linearized system (Analytic convective skeleton)..."
             << std::endl;
+
+  const double frozen_ramp = m_ramp_factor;
 
   const std::string fallback_str = getParameter("analytic_viscous_fallback_fd");
   const bool enable_viscous_fd_fallback =
@@ -1369,11 +1448,13 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
         const double eps = fd_delta(cj, m_solution(gj));
 
         if (use_centered_remainder_fd) {
+          m_ramp_factor = frozen_ramp;
           m_solution(gj) += eps;
           cell_rhs_plus = 0.0;
           assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
                                           m_solution, cell_rhs_plus);
 
+          m_ramp_factor = frozen_ramp;
           m_solution(gj) -= 2.0 * eps;
           cell_rhs_minus = 0.0;
           assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
@@ -1386,6 +1467,7 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
                 (cell_rhs_plus(i) - cell_rhs_minus(i)) / (2.0 * eps);
           }
         } else {
+          m_ramp_factor = frozen_ramp;
           m_solution(gj) += eps;
           cell_rhs_plus = 0.0;
           assembleRemainderResidualOnCell(cell, fe_values, fe_face_values,
@@ -1408,6 +1490,8 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
               << m_system_matrix.n_nonzero_elements()
               << " non-zero entries)." << std::endl;
   }
+
+  m_ramp_factor = frozen_ramp;
 }
 
 // -----------------------------------------------------------------
@@ -1466,6 +1550,145 @@ double CFD_LifeX::componentScaledNorm(const dealii::Vector<double>& R) const {
     acc += sq[c] / (ref * ref);
   }
   return std::sqrt(acc / 5.0);
+}
+
+void CFD_LifeX::printResidualLocalization(const dealii::Vector<double> &R,
+                                          const std::string &label) const {
+  std::vector<unsigned char> dof_tag(m_dof_handler.n_dofs(), 0u);
+  std::vector<dealii::types::global_dof_index> local_dofs(m_fe.dofs_per_cell);
+
+  for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+    bool on_wall = false;
+    bool on_farfield = false;
+    for (unsigned int f = 0; f < cell->n_faces(); ++f) {
+      if (!cell->face(f)->at_boundary()) {
+        continue;
+      }
+      const auto bid = cell->face(f)->boundary_id();
+      if (bid == m_wall_boundary_id) {
+        on_wall = true;
+      } else if (bid == m_farfield_boundary_id) {
+        on_farfield = true;
+      }
+    }
+
+    cell->get_dof_indices(local_dofs);
+    for (const auto gi : local_dofs) {
+      if (on_wall) {
+        dof_tag[gi] |= 0x1;
+      }
+      if (on_farfield) {
+        dof_tag[gi] |= 0x2;
+      }
+    }
+  }
+
+  double sq_interior = 0.0;
+  double sq_wall = 0.0;
+  double sq_farfield = 0.0;
+  double sq_overlap = 0.0;
+  std::array<double, 5> sq_wall_block{{0.0, 0.0, 0.0, 0.0, 0.0}};
+  std::array<double, 5> sq_farfield_block{{0.0, 0.0, 0.0, 0.0, 0.0}};
+  for (unsigned int i = 0; i < R.size(); ++i) {
+    const double v = R(i);
+    const double vv = v * v;
+    const unsigned char tag = dof_tag[i];
+    if (tag == 0u) {
+      sq_interior += vv;
+    } else if (tag == 0x1u) {
+      sq_wall += vv;
+      const unsigned int comp = m_dof_block_comp[i];
+      if (comp < sq_wall_block.size()) {
+        sq_wall_block[comp] += vv;
+      }
+    } else if (tag == 0x2u) {
+      sq_farfield += vv;
+      const unsigned int comp = m_dof_block_comp[i];
+      if (comp < sq_farfield_block.size()) {
+        sq_farfield_block[comp] += vv;
+      }
+    } else {
+      sq_overlap += vv;
+    }
+  }
+
+  std::cout << "[LifeX]   DIAG: " << label
+            << " residual localization L2: interior=" << std::sqrt(sq_interior)
+            << " wall=" << std::sqrt(sq_wall)
+            << " farfield=" << std::sqrt(sq_farfield)
+            << " overlap=" << std::sqrt(sq_overlap)
+            << std::endl;
+
+  static const char *block_name[5] = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
+  for (unsigned int b = 0; b < sq_wall_block.size(); ++b) {
+    std::cout << "[LifeX]   DIAG: " << label
+              << " wall block " << block_name[b]
+              << " L2=" << std::sqrt(sq_wall_block[b])
+              << std::endl;
+  }
+
+  for (unsigned int b = 0; b < sq_farfield_block.size(); ++b) {
+    std::cout << "[LifeX]   DIAG: " << label
+              << " farfield block " << block_name[b]
+              << " L2=" << std::sqrt(sq_farfield_block[b])
+              << std::endl;
+  }
+}
+
+void CFD_LifeX::runJacobianConsistencyCheck() {
+  const double frozen_ramp = m_ramp_factor;
+  const dealii::Vector<double> R0 = m_system_rhs;
+
+  dealii::Vector<double> dU(m_solution.size());
+  const double fd_component_floor[5] = {
+      std::max(m_rho_inf, 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_u_inf), 1.0), 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_v_inf), 1.0), 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_E_inf), 1.0), 1.0e-6),
+      std::max(m_rho_inf * std::max(std::abs(m_nu_tilde_inf), 1.0e-6), 1.0e-12)};
+
+  std::mt19937 rng(1337u);
+  std::uniform_real_distribution<double> dist(-0.5, 0.5);
+  for (unsigned int i = 0; i < dU.size(); ++i) {
+    const unsigned int c = m_dof_block_comp[i];
+    const double mag = std::max(std::abs(m_solution(i)), fd_component_floor[c]);
+    dU(i) = 1.0e-4 * mag * dist(rng);
+  }
+
+  dealii::Vector<double> JdU(m_solution.size());
+  m_system_matrix.vmult(JdU, dU);
+
+  const dealii::Vector<double> solution_backup = m_solution;
+  const dealii::Vector<double> rhs_backup = m_system_rhs;
+
+  m_ramp_factor = frozen_ramp;
+  m_solution = solution_backup;
+  m_solution += dU;
+  assembleResidual();
+  const dealii::Vector<double> R_pert = m_system_rhs;
+
+  dealii::Vector<double> dR = R_pert;
+  dR -= R0;
+  dealii::Vector<double> diff = dR;
+  diff -= JdU;
+
+  const double dR_norm = dR.l2_norm();
+  const double JdU_norm = JdU.l2_norm();
+  const double diff_norm = diff.l2_norm();
+  const double ratio_J = diff_norm / std::max(JdU_norm, 1.0e-30);
+  const double ratio_dR = diff_norm / std::max(dR_norm, 1.0e-30);
+
+  std::cout << "[LifeX]   Jacobian consistency check:" << std::endl
+            << "[LifeX]     |R(U+dU)-R(U)| = " << dR_norm << std::endl
+            << "[LifeX]     |J*dU|        = " << JdU_norm << std::endl
+            << "[LifeX]     |diff|        = " << diff_norm << std::endl
+            << "[LifeX]     ratio_diff_J  = " << ratio_J << std::endl
+            << "[LifeX]     ratio_diff_dR = " << ratio_dR << std::endl;
+
+  m_ramp_factor = frozen_ramp;
+  m_solution = solution_backup;
+  m_system_rhs = rhs_backup;
+  m_assembled = true;
 }
 
 // -----------------------------------------------------------------
@@ -1566,6 +1789,14 @@ void CFD_LifeX::solve() {
                       debug_probes_str == "YES");
   }
 
+  const std::string check_jacobian_str = getParameter("check_jacobian");
+  if (!check_jacobian_str.empty()) {
+    m_check_jacobian = (check_jacobian_str == "1" || check_jacobian_str == "true" ||
+                        check_jacobian_str == "TRUE" || check_jacobian_str == "on" ||
+                        check_jacobian_str == "ON" || check_jacobian_str == "yes" ||
+                        check_jacobian_str == "YES");
+  }
+
   const std::string segregated_solver_str = getParameter("segregated_solver");
   if (!segregated_solver_str.empty()) {
     m_segregated_solver = (segregated_solver_str == "1" ||
@@ -1654,6 +1885,7 @@ void CFD_LifeX::solve() {
             << "        armijo_c       = " << m_armijo_c << std::endl
             << "        scaled_norm    = " << (m_use_scaled_norm ? "on" : "off") << std::endl
             << "        debug_probes   = " << (m_debug_probes ? "on" : "off") << std::endl
+            << "        check_jacobian = " << (m_check_jacobian ? "on" : "off") << std::endl
             << "        segregated     = " << (m_segregated_solver ? "on" : "off") << std::endl
             << "        wall_bid  = " << m_wall_boundary_id << std::endl
             << "        far_bid   = " << m_farfield_boundary_id << std::endl
@@ -1697,6 +1929,7 @@ void CFD_LifeX::solve() {
     bool time_step_converged = false;
     bool force_time_step_retry = false;
     unsigned int used_newton_iterations = 0;
+    bool jacobian_checked_this_step = false;
 
     // Freeze the per-component reference on the very first |R0| we ever see.
     // This must happen before computing the scaled residual norm so that
@@ -1744,6 +1977,11 @@ void CFD_LifeX::solve() {
 
       // 1. Assemble Jacobian J = ∂R/∂U (includes M/Δt term)
       assembleLinearized();
+
+      if (m_check_jacobian && !jacobian_checked_this_step && iteration == 0) {
+        runJacobianConsistencyCheck();
+        jacobian_checked_this_step = true;
+      }
 
       if (m_segregated_solver) {
         // Zero out NS <-> SA cross blocks for weak coupling
@@ -1923,8 +2161,9 @@ void CFD_LifeX::solve() {
           std::vector<dealii::types::global_dof_index> local_dof_indices(m_fe.dofs_per_cell);
           const double rho_min = 1.0e-6 * m_rho_inf;
           const double p_min   = 1.0e-6 * m_p_inf;
+          const double p_ref = std::max(m_p_inf, 1.0e-12);
           const double rho_ref = std::max(m_rho_inf, 1.0e-12);
-          const double rel_rho_change_threshold = 1.0e-2;
+          const double scale_tol = 1.0e-3;
           for (const auto &cell : m_dof_handler.active_cell_iterators()) {
             if (positivity_violated) break;
             cell->get_dof_indices(local_dof_indices);
@@ -1934,7 +2173,7 @@ void CFD_LifeX::solve() {
               if (comp == 0) {
                 const double delta_rho = m_solution(idx) - solution_backup(idx);
                 const double delta_rho_scaled = delta_rho / rho_ref;
-                if (delta_rho_scaled < -rel_rho_change_threshold &&
+                if (delta_rho_scaled < -scale_tol &&
                     m_solution(idx) < rho_min) {
                   positivity_violated = true;
                   break;
@@ -1949,19 +2188,40 @@ void CFD_LifeX::solve() {
               if (comp == 3) {
                 const unsigned int vert = m_fe.system_to_component_index(i).second;
                 double rho_v_node = rho_min, ru_node = 0.0, rv_node = 0.0;
+                double rho_v_old = rho_min, ru_old = 0.0, rv_old = 0.0;
                 for (unsigned int j = 0; j < m_fe.dofs_per_cell; ++j) {
                   if (m_fe.system_to_component_index(j).second == vert) {
                     const unsigned int cj = m_fe.system_to_component_index(j).first;
-                    if (cj == 0) rho_v_node = m_solution(local_dof_indices[j]);
-                    else if (cj == 1) ru_node = m_solution(local_dof_indices[j]);
-                    else if (cj == 2) rv_node = m_solution(local_dof_indices[j]);
+                    const auto jdx = local_dof_indices[j];
+                    if (cj == 0) {
+                      rho_v_node = m_solution(jdx);
+                      rho_v_old = solution_backup(jdx);
+                    } else if (cj == 1) {
+                      ru_node = m_solution(jdx);
+                      ru_old = solution_backup(jdx);
+                    } else if (cj == 2) {
+                      rv_node = m_solution(jdx);
+                      rv_old = solution_backup(jdx);
+                    }
                   }
                 }
                 const double ke = 0.5 * (ru_node * ru_node + rv_node * rv_node) /
                                   std::max(rho_v_node, rho_min);
+                const double ke_old = 0.5 * (ru_old * ru_old + rv_old * rv_old) /
+                                      std::max(rho_v_old, rho_min);
                 const double rhoE_min = ke + p_min / (gamma_gas - 1.0);
                 const auto idx = local_dof_indices[i];
-                if (m_solution(idx) < rhoE_min) { positivity_violated = true; break; }
+                const double p_candidate =
+                    (gamma_gas - 1.0) * (m_solution(idx) - ke);
+                const double p_old =
+                    (gamma_gas - 1.0) * (solution_backup(idx) - ke_old);
+                const double delta_p_scaled = (p_candidate - p_old) / p_ref;
+
+                if (delta_p_scaled < -scale_tol &&
+                    (m_solution(idx) < rhoE_min || p_candidate < p_min)) {
+                  positivity_violated = true;
+                  break;
+                }
               }
             }
           }
@@ -2028,6 +2288,10 @@ void CFD_LifeX::solve() {
                 << "  |δU| = " << update_norm
                 << "  |δU|_∞ = " << update_norm_linf
                 << "  ω = " << omega << std::endl;
+
+      if (m_debug_probes && iteration == 0) {
+        printResidualLocalization(m_system_rhs, "post-iter1");
+      }
 
       // Convergence: require relative-residual reduction AND (small absolute
       // residual OR small Newton update). The "OR" between abs and update

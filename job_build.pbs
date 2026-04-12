@@ -5,6 +5,8 @@
 #PBS -l walltime=00:30:00
 #PBS -j oe
 
+set -euo pipefail
+
 WORK_DIR="$PBS_O_WORKDIR"
 SCRATCH_DIR="/scratch_local/${USER}/build_${PBS_JOBID}"
 LIVE_LOG="${WORK_DIR}/build_live_${PBS_JOBID}.log"

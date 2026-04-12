@@ -10,6 +10,7 @@ set -euo pipefail
 WORK_DIR="$PBS_O_WORKDIR"
 SCRATCH_DIR="/scratch_local/${USER}/run_${PBS_JOBID}"
 LIVE_LOG="${WORK_DIR}/run_live_${PBS_JOBID}.log"
+OMP_THREADS="${OMP_THREADS:-28}"
 
 echo "[run] Inizio job. Puoi seguire la simulazione in diretta nel file: ${LIVE_LOG}" > "${LIVE_LOG}"
 
@@ -24,10 +25,10 @@ rsync -a "${WORK_DIR}/" "${SCRATCH_DIR}/"
 cd "${SCRATCH_DIR}"
 
 export DEAL_II_DIR=/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/dealii/9.5.1
-export OMP_NUM_THREADS=28
-export OPENBLAS_NUM_THREADS=28
-export MKL_NUM_THREADS=28
-export NUMEXPR_NUM_THREADS=28
+export OMP_NUM_THREADS="${OMP_THREADS}"
+export OPENBLAS_NUM_THREADS="${OMP_THREADS}"
+export MKL_NUM_THREADS="${OMP_THREADS}"
+export NUMEXPR_NUM_THREADS="${OMP_THREADS}"
 
 # Parametri caso (override con qsub -v KEY=VALUE,...)
 ALPHA="${ALPHA:-2.0}"
@@ -55,6 +56,7 @@ NEWTON_MAX_BACKTRACK="${NEWTON_MAX_BACKTRACK:-20}"
 WALL_BOUNDARY_ID="${WALL_BOUNDARY_ID:-1}"
 FARFIELD_BOUNDARY_ID="${FARFIELD_BOUNDARY_ID:-2}"
 DEBUG_PROBES="${DEBUG_PROBES:-0}"
+CHECK_JACOBIAN="${CHECK_JACOBIAN:-0}"
 ANALYTIC_VISCOUS_FALLBACK_FD="${ANALYTIC_VISCOUS_FALLBACK_FD:-1}"
 REMAINDER_FD_SCHEME="${REMAINDER_FD_SCHEME:-centered}"
 SEGREGATED_SOLVER="${SEGREGATED_SOLVER:-0}"
@@ -65,6 +67,7 @@ NEWTON_SCALED_NORM="${NEWTON_SCALED_NORM:-1}"
 echo "[run] Parametri caso:" | tee -a "${LIVE_LOG}"
 echo "      ALPHA=${ALPHA}, RE=${REYNOLDS_TARGET}, MU=${MU_INF}" | tee -a "${LIVE_LOG}"
 echo "      dt=${TIME_DT}, tend=${TIME_END}, tramp=${TIME_RAMP}" | tee -a "${LIVE_LOG}"
+echo "      threads=${OMP_THREADS}" | tee -a "${LIVE_LOG}"
 echo "      mesh=${MESH_FILE}" | tee -a "${LIVE_LOG}"
 echo "      output=output/${OUTPUT_SUBDIR}" | tee -a "${LIVE_LOG}"
 
@@ -87,6 +90,7 @@ CMD=(
   "--wall_boundary_id=${WALL_BOUNDARY_ID}"
   "--farfield_boundary_id=${FARFIELD_BOUNDARY_ID}"
   "--debug_probes=${DEBUG_PROBES}"
+  "--check_jacobian=${CHECK_JACOBIAN}"
   "--analytic_viscous_fallback_fd=${ANALYTIC_VISCOUS_FALLBACK_FD}"
   "--remainder_fd_scheme=${REMAINDER_FD_SCHEME}"
   "--segregated_solver=${SEGREGATED_SOLVER}"
@@ -114,7 +118,7 @@ if [[ -n "${C_REF}" ]]; then
   CMD+=("--c_ref=${C_REF}")
 fi
 
-echo "[run] Esecuzione multithread su 28 core. Inizio calcolo..." | tee -a "${LIVE_LOG}"
+echo "[run] Esecuzione con OMP_NUM_THREADS=${OMP_THREADS}. Inizio calcolo..." | tee -a "${LIVE_LOG}"
 # Esecuzione in seriale del binario, con parallelismo tramite BLAS/OpenMP.
 "${CMD[@]}" >> "${LIVE_LOG}" 2>&1
 

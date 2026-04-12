@@ -94,7 +94,7 @@ int main(int argc, char *argv[])
                     << "                     [--initial_solution_file=path]\n"
                     << "                     [--output_freq=N] [--output_dir=path] [--force_csv=name]\n"
                     << "                     [--newton_max_iter=N] [--newton_tol=val] [--newton_abs_tol=val] [--fd_eps=val] [--fd_scheme=forward|centered|analytic|analytic_ad]\n"
-                    << "                     [--newton_max_backtrack=N] [--wall_boundary_id=id] [--farfield_boundary_id=id] [--debug_probes=0|1]\n"
+                    << "                     [--newton_max_backtrack=N] [--wall_boundary_id=id] [--farfield_boundary_id=id] [--debug_probes=0|1] [--check_jacobian=0|1]\n"
                     << "                     [--analytic_viscous_fallback_fd=0|1] [--remainder_fd_scheme=forward|centered]\n";
                 return 0;
             }
@@ -153,6 +153,7 @@ int main(int argc, char *argv[])
         setParamFromCli("wall_boundary_id", "1");
         setParamFromCli("farfield_boundary_id", "2");
         setParamFromCli("debug_probes", "0");
+        setParamFromCli("check_jacobian", "0");
         setParamFromCli("analytic_viscous_fallback_fd", "1");
         setParamFromCli("remainder_fd_scheme", "centered");
         setParamFromCli("segregated_solver", "0");

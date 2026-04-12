@@ -19,6 +19,7 @@
 #include <deal.II/lac/vector.h>
 
 #include <array>
+#include <string>
 #include <utility>
 
 /**
@@ -119,6 +120,7 @@ private:
 
   // Runtime debug probes for Newton/FD diagnostics
   bool m_debug_probes = false;
+  bool m_check_jacobian = false;
 
   // Physical constants for viscous / SA model
   // Default corresponds to approximately Re ~ 1000 for ISA 5000 m and c_ref=1.
@@ -210,6 +212,13 @@ private:
    * yet initialized, behaves as a passthrough to R.l2_norm().
    */
   double componentScaledNorm(const dealii::Vector<double>& R) const;
+
+  /** @brief Print residual L2 localization over interior/wall/farfield DoFs. */
+  void printResidualLocalization(const dealii::Vector<double> &R,
+                                 const std::string &label) const;
+
+  /** @brief Compare J*dU vs R(U+dU)-R(U) at frozen time parameters. */
+  void runJacobianConsistencyCheck();
 
   /**
    * @brief Compute and freeze m_residual_ref from the very first |R0|.
