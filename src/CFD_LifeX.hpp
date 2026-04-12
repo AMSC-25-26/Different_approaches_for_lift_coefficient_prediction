@@ -18,6 +18,7 @@
 #include <deal.II/lac/sparse_matrix.h>
 #include <deal.II/lac/vector.h>
 
+#include <array>
 #include <utility>
 
 /**
@@ -55,6 +56,24 @@ private:
   unsigned int m_max_newton_iterations = 200;
   double m_newton_tolerance = 1.0e-4;
   double m_newton_abs_tolerance = 5.0;
+
+  // Globalization (Armijo) and convergence-by-update tolerance
+  double m_armijo_c = 1.0e-4;
+  double m_newton_update_tolerance = 1.0e-6;
+
+  // Component-scaled residual norm. When enabled, |R| is normalized
+  // per-component against a reference computed at the first Newton step
+  // of the first time step. This prevents one component (e.g. ρE) from
+  // dominating the descent metric.
+  bool m_use_scaled_norm = true;
+  mutable std::array<double, 5> m_residual_ref{{0.0, 0.0, 0.0, 0.0, 0.0}};
+  mutable bool m_residual_ref_initialized = false;
+
+  // Variable scaling for the linear system: symmetric D·J·D scaling.
+  // m_var_scale[c] = 1/ref_c so that the scaled system has balanced components.
+  std::array<double, 5> m_var_scale{{1.0, 1.0, 1.0, 1.0, 1.0}};
+  bool m_var_scale_initialized = false;
+  std::vector<unsigned int> m_dof_block_comp; ///< maps global DOF → component (0-4)
 
   // deal.II FEM infrastructure
   dealii::Triangulation<2> m_triangulation;
@@ -183,6 +202,24 @@ private:
   double computeMaxCfl() const;
 
   /**
+   * @brief Component-scaled L2 norm of a residual-shaped vector.
+   *
+   * Returns sqrt((1/5) Σ_c (|R|_c / ref_c)²) when scaling is active, where
+   * ref_c is m_residual_ref[c] (frozen at the first Newton step of the
+   * first time step). When scaling is disabled or the reference is not
+   * yet initialized, behaves as a passthrough to R.l2_norm().
+   */
+  double componentScaledNorm(const dealii::Vector<double>& R) const;
+
+  /**
+   * @brief Compute and freeze m_residual_ref from the very first |R0|.
+   *
+   * Per-component L2 of @p R0 is taken; a physical floor based on
+   * freestream conservative variables guarantees no division by zero.
+   */
+  void initializeResidualReference(const dealii::Vector<double>& R0) const;
+
+  /**
    * @brief Assemble analytic convective Jacobian skeleton.
    *
    * This hook is the entry point for a future analytic (or semi-analytic)
@@ -191,6 +228,15 @@ private:
    * (viscous + SA closure terms) when analytic_viscous_fallback_fd is enabled.
    */
   void assembleAnalyticConvectiveJacobian();
+
+  /** @brief Compute variable scaling factors from freestream state. */
+  void initializeVariableScaling();
+
+  /** @brief Apply symmetric D·J·D scaling to system matrix and RHS. */
+  void applySymmetricScaling();
+
+  /** @brief Un-scale Newton update: δU = D · z (back to physical space). */
+  void unscaleNewtonUpdate();
 };
 
 #endif // CFD_LIFEX_HPP

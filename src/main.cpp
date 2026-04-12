@@ -140,17 +140,21 @@ int main(int argc, char *argv[])
 
         // Newton solver settings
         setParamFromCli("newton_max_iter", "30");
-        setParamFromCli("newton_tol", "1e-4");
+        setParamFromCli("newton_tol", "5e-3");
         setParamFromCli("newton_abs_tol", "5.0");
+        setParamFromCli("newton_update_tol", "1e-6");
+        setParamFromCli("armijo_c", "1e-2");
+        setParamFromCli("newton_scaled_norm", "1");
         setParamFromCli("fd_eps", "1e-5");
-        setParamFromCli("fd_scheme", "forward");
-        setParamFromCli("newton_max_backtrack", "14");
+        setParamFromCli("fd_scheme", "centered");
+        setParamFromCli("newton_max_backtrack", "20");
         setParamFromCli("wall_boundary_id", "1");
         setParamFromCli("farfield_boundary_id", "2");
         setParamFromCli("debug_probes", "0");
         setParamFromCli("analytic_viscous_fallback_fd", "1");
-        setParamFromCli("remainder_fd_scheme", "forward");
+        setParamFromCli("remainder_fd_scheme", "centered");
         setParamFromCli("segregated_solver", "0");
+        setParamFromCli("nu_tilde_inf", "");
 
         // Unsteady simulation controls
         setParamFromCli("unsteady_mode", "true");

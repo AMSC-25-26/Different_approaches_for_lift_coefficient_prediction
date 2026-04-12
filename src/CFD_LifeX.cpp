@@ -184,11 +184,14 @@ void CFD_LifeX::assemble() {
     m_solution_old.reinit(m_dof_handler.n_dofs());
 
     m_dof_block.assign(m_dof_handler.n_dofs(), 0);
+    m_dof_block_comp.resize(m_dof_handler.n_dofs(), 0);
     std::vector<dealii::types::global_dof_index> block_dofs(m_fe.dofs_per_cell);
     for (const auto &cell : m_dof_handler.active_cell_iterators()) {
       cell->get_dof_indices(block_dofs);
       for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
-        m_dof_block[block_dofs[i]] = (m_fe.system_to_component_index(i).first == 4) ? 1 : 0;
+        const unsigned int comp = m_fe.system_to_component_index(i).first;
+        m_dof_block[block_dofs[i]] = (comp == 4) ? 1 : 0;
+        m_dof_block_comp[block_dofs[i]] = comp;
       }
     }
 
@@ -785,14 +788,14 @@ void CFD_LifeX::computeFreestreamState() {
                        : std::numeric_limits<double>::infinity();
   std::cout << "        Re    = " << reynolds_num << std::endl;
 
-  // SA freestream:
-  // For artificially low Reynolds numbers, the flow is purely laminar and the S-A diffusion
-  // terms become infinitely stiff on the numerical Jacobian. We disable S-A (ν̃_∞ = 0).
+  // SA freestream: always initialize with ν̃_inf = 3·ν_lam (standard practice).
+  // CLI override via --nu_tilde_inf=<value> for manual control.
   const double nu_inf = m_mu_inf / m_rho_inf;
-  if (reynolds_num < 50000.0) {
-      m_nu_tilde_inf = 0.0;
+  const std::string nu_tilde_str = getParameter("nu_tilde_inf");
+  if (!nu_tilde_str.empty()) {
+      m_nu_tilde_inf = std::stod(nu_tilde_str);
   } else {
-      m_nu_tilde_inf = 3.0 * nu_inf; // S-A standard incoming turbulence
+      m_nu_tilde_inf = 3.0 * nu_inf;
   }
 
   std::cout << "        ν̃_inf = " << m_nu_tilde_inf << " m²/s" << std::endl;
@@ -1395,6 +1398,103 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
 }
 
 // -----------------------------------------------------------------
+// Newton globalization helpers
+// -----------------------------------------------------------------
+
+void CFD_LifeX::initializeResidualReference(const dealii::Vector<double>& R0) const {
+  std::array<double, 5> sq{{0.0, 0.0, 0.0, 0.0, 0.0}};
+  std::vector<dealii::types::global_dof_index> dofs(m_fe.dofs_per_cell);
+  for (const auto& cell : m_dof_handler.active_cell_iterators()) {
+    cell->get_dof_indices(dofs);
+    for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+      const unsigned int c = m_fe.system_to_component_index(i).first;
+      const double v = R0(dofs[i]);
+      sq[c] += v * v;
+    }
+  }
+
+  // Physical floors prevent division by zero on near-quiescent components.
+  // Use freestream conservative variables, mirroring fd_component_floor.
+  const double rho_ref  = std::max(m_rho_inf, 1.0);
+  const double mom_ref  = std::max(m_rho_inf * std::sqrt(m_u_inf*m_u_inf + m_v_inf*m_v_inf), 1.0);
+  const double ene_ref  = std::max(m_rho_inf * std::abs(m_E_inf), 1.0);
+  const double sa_ref   = std::max(m_rho_inf * std::max(m_nu_tilde_inf, 1.0e-6), 1.0e-6);
+  const std::array<double, 5> floor = {{rho_ref, mom_ref, mom_ref, ene_ref, sa_ref}};
+
+  for (int c = 0; c < 5; ++c)
+    m_residual_ref[c] = std::max(std::sqrt(sq[c]), floor[c]);
+  m_residual_ref_initialized = true;
+
+  std::cout << "[LifeX]   DIAG: residual_ref initialized: "
+            << "rho="    << m_residual_ref[0]
+            << "  rho_u=" << m_residual_ref[1]
+            << "  rho_v=" << m_residual_ref[2]
+            << "  rho_E=" << m_residual_ref[3]
+            << "  rho_nu~=" << m_residual_ref[4] << std::endl;
+}
+
+double CFD_LifeX::componentScaledNorm(const dealii::Vector<double>& R) const {
+  if (!m_use_scaled_norm || !m_residual_ref_initialized)
+    return R.l2_norm();
+
+  std::array<double, 5> sq{{0.0, 0.0, 0.0, 0.0, 0.0}};
+  std::vector<dealii::types::global_dof_index> dofs(m_fe.dofs_per_cell);
+  for (const auto& cell : m_dof_handler.active_cell_iterators()) {
+    cell->get_dof_indices(dofs);
+    for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+      const unsigned int c = m_fe.system_to_component_index(i).first;
+      const double v = R(dofs[i]);
+      sq[c] += v * v;
+    }
+  }
+  double acc = 0.0;
+  for (int c = 0; c < 5; ++c) {
+    const double ref = std::max(m_residual_ref[c], 1.0e-30);
+    acc += sq[c] / (ref * ref);
+  }
+  return std::sqrt(acc / 5.0);
+}
+
+// -----------------------------------------------------------------
+// Variable scaling for Newton linear system
+// -----------------------------------------------------------------
+
+void CFD_LifeX::initializeVariableScaling() {
+  const double V = std::sqrt(m_u_inf * m_u_inf + m_v_inf * m_v_inf);
+  const double ref[5] = {
+      m_rho_inf,                                                // ~0.74
+      m_rho_inf * std::max(V, 1.0),                             // ~83
+      m_rho_inf * std::max(V, 1.0),                             // ~83
+      m_rho_inf * std::max(std::abs(m_E_inf), 1.0),             // ~140,000
+      std::max(m_rho_inf * m_nu_tilde_inf, 1.0e-3)              // ~0.12
+  };
+  for (int c = 0; c < 5; ++c)
+    m_var_scale[c] = 1.0 / ref[c];
+  m_var_scale_initialized = true;
+
+  std::cout << "[LifeX]   DIAG: variable scaling D = [";
+  for (int c = 0; c < 5; ++c)
+    std::cout << (c ? ", " : "") << m_var_scale[c];
+  std::cout << "]" << std::endl;
+}
+
+void CFD_LifeX::applySymmetricScaling() {
+  for (unsigned int row = 0; row < m_system_matrix.m(); ++row) {
+    const double Di = m_var_scale[m_dof_block_comp[row]];
+    for (auto it = m_system_matrix.begin(row); it != m_system_matrix.end(row); ++it) {
+      const double Dj = m_var_scale[m_dof_block_comp[it->column()]];
+      it->value() *= Di * Dj;
+    }
+    m_system_rhs(row) *= Di;
+  }
+}
+
+void CFD_LifeX::unscaleNewtonUpdate() {
+  for (unsigned int i = 0; i < m_newton_update.size(); ++i)
+    m_newton_update(i) *= m_var_scale[m_dof_block_comp[i]];
+}
+
+// -----------------------------------------------------------------
 // Newton solver
 // -----------------------------------------------------------------
 
@@ -1416,6 +1516,20 @@ void CFD_LifeX::solve() {
 
   const std::string abs_tol_str = getParameter("newton_abs_tol");
   if (!abs_tol_str.empty()) m_newton_abs_tolerance = std::stod(abs_tol_str);
+
+  const std::string upd_tol_str = getParameter("newton_update_tol");
+  if (!upd_tol_str.empty()) m_newton_update_tolerance = std::stod(upd_tol_str);
+
+  const std::string armijo_c_str = getParameter("armijo_c");
+  if (!armijo_c_str.empty()) m_armijo_c = std::stod(armijo_c_str);
+
+  const std::string scaled_norm_str = getParameter("newton_scaled_norm");
+  if (!scaled_norm_str.empty()) {
+    m_use_scaled_norm = (scaled_norm_str == "1" || scaled_norm_str == "true" ||
+                         scaled_norm_str == "TRUE" || scaled_norm_str == "on" ||
+                         scaled_norm_str == "ON" || scaled_norm_str == "yes" ||
+                         scaled_norm_str == "YES");
+  }
 
   const std::string fd_eps_str = getParameter("fd_eps");
   if (!fd_eps_str.empty()) m_fd_eps = std::stod(fd_eps_str);
@@ -1523,6 +1637,9 @@ void CFD_LifeX::solve() {
             << "        fd_scheme = " << m_fd_scheme << std::endl
             << "        newton_rel_tol = " << m_newton_tolerance << std::endl
             << "        newton_abs_tol = " << m_newton_abs_tolerance << std::endl
+            << "        newton_upd_tol = " << m_newton_update_tolerance << std::endl
+            << "        armijo_c       = " << m_armijo_c << std::endl
+            << "        scaled_norm    = " << (m_use_scaled_norm ? "on" : "off") << std::endl
             << "        debug_probes   = " << (m_debug_probes ? "on" : "off") << std::endl
             << "        segregated     = " << (m_segregated_solver ? "on" : "off") << std::endl
             << "        wall_bid  = " << m_wall_boundary_id << std::endl
@@ -1539,6 +1656,10 @@ void CFD_LifeX::solve() {
 
   // Allocate old-solution vector
   m_solution_old.reinit(m_dof_handler.n_dofs());
+
+  // Initialize variable scaling factors (once, from freestream state)
+  if (!m_var_scale_initialized)
+    initializeVariableScaling();
 
   for (unsigned int time_step = 1; time_step <= n_steps; ++time_step) {
     current_time = static_cast<double>(time_step) * m_dt;
@@ -1564,7 +1685,15 @@ void CFD_LifeX::solve() {
     bool force_time_step_retry = false;
     unsigned int used_newton_iterations = 0;
 
-    double residual_norm = m_system_rhs.l2_norm();
+    // Freeze the per-component reference on the very first |R0| we ever see.
+    // This must happen before computing the scaled residual norm so that
+    // the relative metric |R|/|R0| ≈ 1 at iteration 0 of step 1 by construction.
+    if (m_use_scaled_norm && !m_residual_ref_initialized) {
+      initializeResidualReference(m_system_rhs);
+    }
+
+    const double residual_norm_l2 = m_system_rhs.l2_norm();
+    double residual_norm = componentScaledNorm(m_system_rhs);
     if (!std::isfinite(residual_norm)) {
       std::cerr << "[LifeX]   WARNING: non-finite initial residual." << std::endl;
       force_time_step_retry = true;
@@ -1572,7 +1701,8 @@ void CFD_LifeX::solve() {
     }
     const double initial_residual_norm = residual_norm;
 
-    std::cout << "[LifeX]   Initial residual |R0| = " << residual_norm << std::endl;
+    std::cout << "[LifeX]   Initial residual |R0| = " << residual_norm
+              << "  (raw L2 = " << residual_norm_l2 << ")" << std::endl;
     if (m_debug_probes) {
       const double max_cfl = computeMaxCfl();
       std::cout << "[LifeX]   DIAG: Max CFL in domain = " << max_cfl << std::endl;
@@ -1645,7 +1775,9 @@ void CFD_LifeX::solve() {
         }
       }
 
-      // 2. Solve  J · δU = -R
+      // 2. Apply symmetric variable scaling D·J·D, then solve (D·J·D)·z = -(D·R)
+      applySymmetricScaling();
+
       m_newton_update = m_system_rhs;
       m_newton_update *= -1.0;
 
@@ -1654,8 +1786,7 @@ void CFD_LifeX::solve() {
         direct_solver.initialize(m_system_matrix);
         direct_solver.solve(m_newton_update);
 
-        // Linear solve diagnostic: r_lin = J * dU + R should be near zero.
-        // Useful to distinguish Jacobian quality issues from linear solve failures.
+        // Linear solve diagnostic (in scaled space)
         dealii::Vector<double> linear_residual(m_newton_update.size());
         m_system_matrix.vmult(linear_residual, m_newton_update);
         linear_residual += m_system_rhs;
@@ -1666,7 +1797,7 @@ void CFD_LifeX::solve() {
         if (m_debug_probes || iteration < 2) {
           std::cout << "[LifeX]   DIAG: linear solve |J*dU+R| = "
                     << linear_residual_norm
-                    << "  rel = " << linear_residual_rel << std::endl;
+                    << "  rel = " << linear_residual_rel << " (scaled space)" << std::endl;
         }
       } catch (const std::exception &e) {
         std::cerr << "[LifeX]   WARNING: linear solve failed at step "
@@ -1675,6 +1806,9 @@ void CFD_LifeX::solve() {
         force_time_step_retry = true;
         break;
       }
+
+      // Un-scale: δU = D · z (back to physical space)
+      unscaleNewtonUpdate();
 
       // Guard: NaN check
       {
@@ -1693,6 +1827,7 @@ void CFD_LifeX::solve() {
 
       // 3. Backtracking line search
       const double update_norm  = m_newton_update.l2_norm();
+      const double update_norm_linf = m_newton_update.linfty_norm();
       const double prev_residual_norm = residual_norm;
 
       // Diagnostic: directional derivative δU · R (should be negative for descent)
@@ -1800,7 +1935,7 @@ void CFD_LifeX::solve() {
         }
 
         assembleResidual();
-        residual_norm = m_system_rhs.l2_norm();
+        residual_norm = componentScaledNorm(m_system_rhs);
 
         if (!std::isfinite(residual_norm)) {
           omega *= 0.5;
@@ -1813,8 +1948,12 @@ void CFD_LifeX::solve() {
           best_omega = omega;
         }
 
-        // Simple Armijo: accept ANY reduction
-        if (residual_norm < prev_residual_norm) {
+        // True Armijo sufficient-decrease condition.
+        // For non-descent steps the dir_deriv is non-negative; we still
+        // require any strict reduction (ω was reset to 1/128) and let the
+        // best-omega fallback below recover the least-bad step.
+        const double target = (1.0 - m_armijo_c * omega) * prev_residual_norm;
+        if (residual_norm <= target) {
           accepted = true;
           break;
         }
@@ -1827,7 +1966,7 @@ void CFD_LifeX::solve() {
           m_solution = solution_backup;
           m_solution.add(best_omega, m_newton_update);
           assembleResidual();
-          residual_norm = m_system_rhs.l2_norm();
+          residual_norm = componentScaledNorm(m_system_rhs);
           accepted = true;
         } else {
           std::cerr << "[LifeX]   WARNING: line search could not reduce residual at step "
@@ -1842,15 +1981,24 @@ void CFD_LifeX::solve() {
       }
 
       const double relative_residual = residual_norm / std::max(initial_residual_norm, 1.0e-30);
+      const double residual_norm_l2_now = m_system_rhs.l2_norm();
 
       std::cout << "[LifeX]   Newton " << (iteration + 1)
                 << ": |R| = " << residual_norm
                 << "  |R|/|R₀| = " << relative_residual
+                << "  (raw L2 = " << residual_norm_l2_now << ")"
                 << "  |δU| = " << update_norm
+                << "  |δU|_∞ = " << update_norm_linf
                 << "  ω = " << omega << std::endl;
 
-      if (relative_residual < m_newton_tolerance ||
-          residual_norm < m_newton_abs_tolerance) {
+      // Convergence: require relative-residual reduction AND (small absolute
+      // residual OR small Newton update). The "OR" between abs and update
+      // tolerance is intentional: either the residual is genuinely small,
+      // or the Newton step has stopped moving the state (steady within tol).
+      const bool rel_ok = relative_residual < m_newton_tolerance;
+      const bool abs_ok = residual_norm < m_newton_abs_tolerance;
+      const bool upd_ok = update_norm_linf < m_newton_update_tolerance;
+      if (rel_ok && (abs_ok || upd_ok)) {
         std::cout << "[LifeX]   Converged in " << (iteration + 1)
                   << " Newton iterations." << std::endl;
         time_step_converged = true;
