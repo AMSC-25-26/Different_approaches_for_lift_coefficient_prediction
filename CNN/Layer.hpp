@@ -14,9 +14,9 @@ class Layer {
     public:
     virtual ~Layer() = default;
 
-    virtual std::shared_ptr<Tensor> forward(const std::shared_ptr<Tensor>& input) = 0; // pure virtual method for forward pass
+    virtual std::shared_ptr<Tensor> forward(const std::vector<std::shared_ptr<Tensor>> &inputs) = 0; // pure virtual method for forward pass
 
-    virtual std::shared_ptr<Tensor> backward(const std::shared_ptr<Tensor>& grad_output) = 0; // pure virtual method for backward pass
+    virtual std::vector<std::shared_ptr<Tensor>> backward(std::shared_ptr<Tensor> grad_output) = 0; // pure virtual method for backward pass
 
     virtual void update_weights(std::shared_ptr<Optimizer> optimizer) = 0; // pure virtual method for updating weights
 

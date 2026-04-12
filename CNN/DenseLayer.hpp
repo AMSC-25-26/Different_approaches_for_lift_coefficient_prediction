@@ -19,12 +19,12 @@ class DenseLayer : public Layer {
     public:
     DenseLayer(int input_features, int output_features);
 
-    std::shared_ptr<Tensor> forward(const std::shared_ptr<Tensor>& input) override;
-    std::shared_ptr<Tensor> backward(const std::shared_ptr<Tensor>& grad_output) override;
+    std::shared_ptr<Tensor> forward(const std::vector<std::shared_ptr<Tensor>> &inputs) override;
+    std::vector<std::shared_ptr<Tensor>> backward(std::shared_ptr<Tensor> grad_output) override;
 
     void update_weights(std::shared_ptr<Optimizer> optimizer) override;
     
     std::pair<float*,float*> get_weights_and_grads() override;
-}
+};
 
 #endif // DENSELAYER_HPP
