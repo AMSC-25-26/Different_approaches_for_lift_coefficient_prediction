@@ -44,6 +44,7 @@ TIME_RAMP="${TIME_RAMP:-0.02}"
 OUTPUT_FREQ="${OUTPUT_FREQ:-10}"
 FORCE_CSV="${FORCE_CSV:-aero_coefficients.csv}"
 OUTPUT_SUBDIR="${OUTPUT_SUBDIR:-lifex}"
+MESH_FILE="${MESH_FILE:-src/mesh/airfoil_2d.msh}"
 
 NEWTON_MAX_ITER="${NEWTON_MAX_ITER:-30}"
 NEWTON_TOL="${NEWTON_TOL:-5e-3}"
@@ -64,10 +65,12 @@ NEWTON_SCALED_NORM="${NEWTON_SCALED_NORM:-1}"
 echo "[run] Parametri caso:" | tee -a "${LIVE_LOG}"
 echo "      ALPHA=${ALPHA}, RE=${REYNOLDS_TARGET}, MU=${MU_INF}" | tee -a "${LIVE_LOG}"
 echo "      dt=${TIME_DT}, tend=${TIME_END}, tramp=${TIME_RAMP}" | tee -a "${LIVE_LOG}"
+echo "      mesh=${MESH_FILE}" | tee -a "${LIVE_LOG}"
 echo "      output=output/${OUTPUT_SUBDIR}" | tee -a "${LIVE_LOG}"
 
 CMD=(
   ./build/example_cfd
+  "--mesh_file=${MESH_FILE}"
   "--alpha=${ALPHA}"
   "--time_dt=${TIME_DT}"
   "--time_end=${TIME_END}"

@@ -1908,8 +1908,8 @@ void CFD_LifeX::solve() {
         bool positivity_violated = false;
         {
           std::vector<dealii::types::global_dof_index> local_dof_indices(m_fe.dofs_per_cell);
-          const double rho_min = 1.0e-3 * m_rho_inf;
-          const double p_min   = 1.0e-3 * m_p_inf;
+          const double rho_min = 1.0e-6 * m_rho_inf;
+          const double p_min   = 1.0e-6 * m_p_inf;
           for (const auto &cell : m_dof_handler.active_cell_iterators()) {
             if (positivity_violated) break;
             cell->get_dof_indices(local_dof_indices);
