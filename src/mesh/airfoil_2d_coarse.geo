@@ -8,9 +8,9 @@ lc_airfoil = 0.05;     // 10x coarser on airfoil   // element size on the airfoi
 lc_farfield = 5.0;     // 2.5x coarser farfield    // element size on the far-field boundary
 
 // Boundary-layer and wake refinement controls
-bl_hwall_n = 0.01;       // 10x larger first layer      // first layer height near wall
-bl_thickness = 0.15;     // thicker BL region     // total boundary-layer thickness
-bl_ratio = 1.4;          // faster growth         // geometric growth ratio
+bl_hwall_n = 0.008;      // first layer height near wall
+bl_thickness = 0.06;     // total boundary-layer thickness
+bl_ratio = 1.3;          // geometric growth ratio
 
 wake_lc = 0.2;           // 10x coarser wake          // target size in wake refinement box
 wake_xmin = 0.9;
@@ -171,7 +171,7 @@ Point(149) = {0.994492286001513, 0.0029939235612364, 0, lc_airfoil};
 Point(150) = {0.999077339227239, 0.001234059338005, 0, lc_airfoil};
 
 // ─── Trailing edge point ───
-Point(151) = {0.998111311265033, -0.000569672312110555, 0, lc_airfoil};
+Point(151) = {1.0, 0.0, 0, lc_airfoil};
 
 // ─── Lower surface points (TE → LE) ───
 Point(152) = {0.997145283302827, -0.00237340396222611, 0, lc_airfoil};
@@ -364,7 +364,7 @@ Field[1].EdgesList = {1, 2};
 Field[1].hwall_n = bl_hwall_n;
 Field[1].thickness = bl_thickness;
 Field[1].ratio = bl_ratio;
-Field[1].Quads = 0;
+Field[1].Quads = 1;
 
 // 2) Smooth near-body transition to avoid abrupt size jumps.
 Field[2] = Distance;
@@ -396,7 +396,7 @@ Background Field = 5;
 // Standard Delaunay is more stable for complex splines
 Mesh.Algorithm = 5;  // Delaunay
 Mesh.RecombinationAlgorithm = 3; // Blossom-Quad
-// Recombine Surface {1};  // disabled for coarse mesh
+Recombine Surface {1};
 
 // Force MSH 2.2 format for deal.II compatibility
 Mesh.MshFileVersion = 2.2;
@@ -406,5 +406,5 @@ Mesh.MeshSizeExtendFromBoundary = 0;
 Mesh.MeshSizeFromPoints = 0;
 Mesh.MeshSizeFromCurvature = 0;
 Mesh.MeshSizeMax = 5.0;
-Mesh.Smoothing = 20;
+Mesh.Smoothing = 50;
 

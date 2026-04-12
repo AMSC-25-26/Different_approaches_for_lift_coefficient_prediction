@@ -171,7 +171,7 @@ Point(149) = {0.994492286001513, 0.0029939235612364, 0, lc_airfoil};
 Point(150) = {0.999077339227239, 0.001234059338005, 0, lc_airfoil};
 
 // ─── Trailing edge point ───
-Point(151) = {0.998111311265033, -0.000569672312110555, 0, lc_airfoil};
+Point(151) = {1.0, 0.0, 0, lc_airfoil};
 
 // ─── Lower surface points (TE → LE) ───
 Point(152) = {0.997145283302827, -0.00237340396222611, 0, lc_airfoil};
@@ -373,9 +373,9 @@ Field[2].NNodesByEdge = 400;
 
 Field[3] = Threshold;
 Field[3].IField = 2;
-Field[3].LcMin = 0.01;
+Field[3].LcMin = 0.012;
 Field[3].LcMax = 0.35;
-Field[3].DistMin = 0.08;
+Field[3].DistMin = 0.065;
 Field[3].DistMax = 2.5;
 
 // 3) Wake refinement box behind trailing edge.
