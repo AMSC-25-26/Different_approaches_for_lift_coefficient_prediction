@@ -200,9 +200,22 @@ void CFD_LifeX::assemble() {
               << " non-zero entries in system matrix." << std::endl;
 
     // ------------------------------------------------------------------
-    // Step 2c: Initialize solution to freestream (uniform) state
+    // Step 2c: Initialize solution (optionally from checkpoint file)
     // ------------------------------------------------------------------
-    initializeSolutionToFreestream();
+    const std::string initial_solution_file = getParameter("initial_solution_file");
+    if (!initial_solution_file.empty()) {
+      std::ifstream init_in(initial_solution_file, std::ios::binary);
+      if (!init_in.is_open()) {
+        throw std::runtime_error("[LifeX] Failed to open initial_solution_file: " +
+                                 initial_solution_file);
+      }
+      m_solution.block_read(init_in);
+      std::cout << "[LifeX] Loaded warm-start solution from: "
+                << initial_solution_file
+                << "  (L2 norm = " << m_solution.l2_norm() << ")" << std::endl;
+    } else {
+      initializeSolutionToFreestream();
+    }
 
     // Keep the previous-time solution consistent before the first residual
     // assembly; otherwise FEValues sees a 0-sized vector and aborts.
@@ -1910,13 +1923,23 @@ void CFD_LifeX::solve() {
           std::vector<dealii::types::global_dof_index> local_dof_indices(m_fe.dofs_per_cell);
           const double rho_min = 1.0e-6 * m_rho_inf;
           const double p_min   = 1.0e-6 * m_p_inf;
+          const double rho_ref = std::max(m_rho_inf, 1.0e-12);
+          const double rel_rho_change_threshold = 1.0e-2;
           for (const auto &cell : m_dof_handler.active_cell_iterators()) {
             if (positivity_violated) break;
             cell->get_dof_indices(local_dof_indices);
             for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
               const unsigned int comp = m_fe.system_to_component_index(i).first;
               const auto idx = local_dof_indices[i];
-              if (comp == 0 && m_solution(idx) < rho_min) { positivity_violated = true; break; }
+              if (comp == 0) {
+                const double delta_rho = m_solution(idx) - solution_backup(idx);
+                const double delta_rho_scaled = delta_rho / rho_ref;
+                if (delta_rho_scaled < -rel_rho_change_threshold &&
+                    m_solution(idx) < rho_min) {
+                  positivity_violated = true;
+                  break;
+                }
+              }
               else if (comp == 4 && m_solution(idx) < 0.0) { positivity_violated = true; break; }
             }
             if (positivity_violated) break;
@@ -2096,13 +2119,16 @@ void CFD_LifeX::solve() {
                     << "  Linf = " << comp_linf[c] << std::endl;
       }
 
-      std::cerr << "[LifeX] ║  Policy: advance time step with warning." << std::endl;
+      std::cerr << "[LifeX] ║  Policy: abort run on non-converged step." << std::endl;
       std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
 
       if (force_time_step_retry) {
         m_solution = m_solution_old;
         assembleResidual();
       }
+
+      throw std::runtime_error(
+          "[LifeX] Newton failed to converge: aborting run as requested (no advance-with-warning).");
     }
 
     const std::pair<double, double> coeffs = computeAerodynamicCoefficients();
@@ -2184,6 +2210,19 @@ void CFD_LifeX::solve() {
   }
 
   force_csv.close();
+
+  if (!std::filesystem::exists(outputDir)) {
+    std::filesystem::create_directories(outputDir);
+  }
+  const std::string checkpoint_path = outputDir + "/checkpoint_final.bin";
+  std::ofstream checkpoint_out(checkpoint_path, std::ios::binary);
+  if (!checkpoint_out.is_open()) {
+    throw std::runtime_error("[LifeX] Failed to write checkpoint file: " +
+                             checkpoint_path);
+  }
+  m_solution.block_write(checkpoint_out);
+  checkpoint_out.close();
+  std::cout << "[LifeX] Final checkpoint written to " << checkpoint_path << std::endl;
 
   m_solved   = true;
   m_assembled = true;
