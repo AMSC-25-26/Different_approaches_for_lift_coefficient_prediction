@@ -1810,6 +1810,21 @@ void CFD_LifeX::solve() {
       // Un-scale: δU = D · z (back to physical space)
       unscaleNewtonUpdate();
 
+      // Freeze SA (component 4) during the startup ramp: zero out δU for ρν̃ DOFs.
+      // During ramp the velocity field is still building up, so SA source terms
+      // (production ∝ S̃·ν̃, destruction ∝ ν̃²/d²) are unbalanced and produce
+      // a non-descent Newton direction. Freezing SA lets NS converge cleanly;
+      // SA updates resume once the ramp is complete.
+      if (m_ramp_factor < 1.0) {
+        if (iteration == 0)
+          std::cout << "[LifeX]   SA frozen during ramp (ramp_factor="
+                    << m_ramp_factor << ")" << std::endl;
+        for (unsigned int i = 0; i < m_newton_update.size(); ++i) {
+          if (m_dof_block_comp[i] == 4)
+            m_newton_update(i) = 0.0;
+        }
+      }
+
       // Guard: NaN check
       {
         bool has_nan = false;
