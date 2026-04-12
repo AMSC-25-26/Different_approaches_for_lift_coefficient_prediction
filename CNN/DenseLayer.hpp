@@ -1,0 +1,30 @@
+#ifndef DENSELAYER_HPP
+#define DENSELAYER_HPP
+
+#include "Layer.hpp"
+#include "Optimizer.hpp"
+#include <memory> // TODO check if we need this include
+#include <vector>
+
+class DenseLayer : public Layer {
+    private:
+    int _input_features;
+    int _output_features;
+
+    std::shared_ptr<Tensor> _weights;
+
+    std::shared_ptr<Tensor> _input_cache; // cache the input for use in backward pass
+
+
+    public:
+    DenseLayer(int input_features, int output_features);
+
+    std::shared_ptr<Tensor> forward(const std::shared_ptr<Tensor>& input) override;
+    std::shared_ptr<Tensor> backward(const std::shared_ptr<Tensor>& grad_output) override;
+
+    void update_weights(std::shared_ptr<Optimizer> optimizer) override;
+    
+    std::pair<float*,float*> get_weights_and_grads() override;
+}
+
+#endif // DENSELAYER_HPP
