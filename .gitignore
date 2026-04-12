@@ -6,14 +6,4 @@ build_output.log
 cfd_build.o*
 build_live_*.log
 run_live_*.log
-output/*.vtu
-output/*.vtk
-output/*.csv
-output/lifex/*
-output/lifex/solution.vtk
-output/lifex/solution.vtu
-output/smoke_forward2/*.csv
-output/smoke_pbs_analytic_euler_strict/*.vtu
-output/smoke_pbs_analytic_euler_strict/*.csv
-output/smoke_re100/*
-output/smoke_re100/*
+output/
