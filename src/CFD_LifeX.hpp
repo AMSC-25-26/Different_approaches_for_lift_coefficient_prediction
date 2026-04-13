@@ -73,8 +73,14 @@ private:
   // Variable scaling for the linear system: symmetric D·J·D scaling.
   // m_var_scale[c] = 1/ref_c so that the scaled system has balanced components.
   std::array<double, 5> m_var_scale{{1.0, 1.0, 1.0, 1.0, 1.0}};
+  std::array<double, 5> m_var_scale_nominal{{1.0, 1.0, 1.0, 1.0, 1.0}};
   bool m_var_scale_initialized = false;
   std::vector<unsigned int> m_dof_block_comp; ///< maps global DOF → component (0-4)
+
+  // Adaptive variable scaling retries on non-converged time step.
+  bool m_use_adaptive_scaling = false;
+  unsigned int m_adaptive_scaling_retries = 2;
+  double m_adaptive_scaling_eps = 1.0e-10;
 
   // deal.II FEM infrastructure
   dealii::Triangulation<2> m_triangulation;
@@ -87,6 +93,7 @@ private:
   dealii::Vector<double> m_solution;
   dealii::Vector<double> m_newton_update;
   dealii::Vector<double> m_system_rhs;
+  dealii::Vector<double> m_mass_diag;
 
   // Freestream (far-field) state – ISA 5000 m
   double m_rho_inf = 0.0;
@@ -113,14 +120,26 @@ private:
   std::string m_fd_scheme = "centered"; ///< Finite difference Jacobian scheme: centered|forward
   
   // Pseudo-Transient Continuation (PTC) parameters
-  double m_ptc_cfl = 1.0;         ///< Current CFL for PTC
-  double m_ptc_cfl_max = 1.0e4;   ///< Max CFL (effectively steady-state)
-  double m_ptc_cfl_growth = 2.0;  ///< CFL growth factor on Newton convergence
-  double m_h_min = 1.0;           ///< Minimum cell diameter (computed from mesh)
+  bool m_use_ptc = false;
+  double m_ptc_tau0 = -1.0;
+  double m_ptc_ser_exp = 1.0;
 
   // Runtime debug probes for Newton/FD diagnostics
   bool m_debug_probes = false;
   bool m_check_jacobian = false;
+
+  // Context for residual diagnostics during Newton solves.
+  int m_current_time_step = -1;
+  int m_current_newton_iteration = -1;
+
+  // Farfield rhoE contribution probe (assembled on demand when debug_probes is on).
+  bool m_collect_farfield_rhoe_probe = false;
+  double m_farfield_rhoe_max_contrib = 0.0;
+  double m_farfield_rhoe_probe_p_int = 0.0;
+  double m_farfield_rhoe_probe_rhoE_int = 0.0;
+  double m_farfield_rhoe_probe_Vn_int = 0.0;
+  double m_farfield_rhoe_probe_lam = 0.0;
+  dealii::Point<2> m_farfield_rhoe_probe_point;
 
   // Physical constants for viscous / SA model
   // Default corresponds to approximately Re ~ 1000 for ISA 5000 m and c_ref=1.

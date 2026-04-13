@@ -183,6 +183,7 @@ void CFD_LifeX::assemble() {
     m_newton_update.reinit(m_dof_handler.n_dofs());
     m_system_rhs.reinit(m_dof_handler.n_dofs());
     m_solution_old.reinit(m_dof_handler.n_dofs());
+    m_mass_diag.reinit(m_dof_handler.n_dofs());
 
     m_dof_block.assign(m_dof_handler.n_dofs(), 0);
     m_dof_block_comp.resize(m_dof_handler.n_dofs(), 0);
@@ -196,9 +197,23 @@ void CFD_LifeX::assemble() {
       }
     }
 
+    // Build a one-time lumped-mass diagonal approximation for PTC.
+    // We use average cell area per DoF as robust O(1) scaling.
+    double total_area = 0.0;
+    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+      total_area += cell->measure();
+    }
+    const double dofs_count = std::max(1.0, static_cast<double>(m_dof_handler.n_dofs()));
+    const double mass_diag_value = std::max(total_area / dofs_count, 1.0e-12);
+    for (unsigned int i = 0; i < m_mass_diag.size(); ++i) {
+      m_mass_diag(i) = mass_diag_value;
+    }
+
     std::cout << "[LifeX] Linear algebra allocated: "
               << m_sparsity_pattern.n_nonzero_elements()
               << " non-zero entries in system matrix." << std::endl;
+    std::cout << "[LifeX] PTC mass diagonal initialized (avg lumped mass = "
+              << mass_diag_value << ")." << std::endl;
 
     // ------------------------------------------------------------------
     // Step 2c: Initialize solution (optionally from checkpoint file)
@@ -320,6 +335,17 @@ void CFD_LifeX::initializeSolutionToFreestream() {
 void CFD_LifeX::assembleResidual() {
   m_system_rhs = 0.0;
 
+  m_collect_farfield_rhoe_probe =
+      (m_debug_probes && m_current_newton_iteration == 0);
+  if (m_collect_farfield_rhoe_probe) {
+    m_farfield_rhoe_max_contrib = 0.0;
+    m_farfield_rhoe_probe_p_int = 0.0;
+    m_farfield_rhoe_probe_rhoE_int = 0.0;
+    m_farfield_rhoe_probe_Vn_int = 0.0;
+    m_farfield_rhoe_probe_lam = 0.0;
+    m_farfield_rhoe_probe_point = dealii::Point<2>();
+  }
+
   dealii::QGauss<2> quadrature_formula(m_fe.degree + 1);
   dealii::QGauss<1> face_quadrature_formula(m_fe.degree + 1);
 
@@ -332,7 +358,8 @@ void CFD_LifeX::assembleResidual() {
   dealii::FEFaceValues<2> fe_face_values(
       m_fe, face_quadrature_formula,
       dealii::update_values | dealii::update_gradients |
-          dealii::update_normal_vectors | dealii::update_JxW_values);
+        dealii::update_normal_vectors | dealii::update_JxW_values |
+        dealii::update_quadrature_points);
 
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
   dealii::Vector<double> cell_rhs(dofs_per_cell);
@@ -347,6 +374,20 @@ void CFD_LifeX::assembleResidual() {
     cell->get_dof_indices(local_dof_indices);
     for (unsigned int i = 0; i < dofs_per_cell; ++i)
       m_system_rhs(local_dof_indices[i]) += cell_rhs(i);
+  }
+
+  if (m_collect_farfield_rhoe_probe && m_farfield_rhoe_max_contrib > 0.0) {
+    std::cout << "[LifeX]   DIAG: Max farfield rhoE contrib: "
+              << "step=" << m_current_time_step
+              << " newton_iter=" << (m_current_newton_iteration + 1)
+              << " x=" << m_farfield_rhoe_probe_point[0]
+              << " y=" << m_farfield_rhoe_probe_point[1]
+              << " p_int=" << m_farfield_rhoe_probe_p_int
+              << " rhoE_int=" << m_farfield_rhoe_probe_rhoE_int
+              << " Vn_int=" << m_farfield_rhoe_probe_Vn_int
+              << " lam=" << m_farfield_rhoe_probe_lam
+              << " contrib=" << m_farfield_rhoe_max_contrib
+              << std::endl;
   }
 }
 
@@ -548,9 +589,28 @@ void CFD_LifeX::assembleResidualOnCell(
         const double Fe[4] = {Ue[0]*Vne, Ue[1]*Vne+m_p_inf*nx, Ue[2]*Vne+m_p_inf*ny, (Ue[3]+m_p_inf)*Vne};
         const double Fi[4] = {Ui[0]*Vni, Ui[1]*Vni+pi*nx, Ui[2]*Vni+pi*ny, (Ui[3]+pi)*Vni};
         const double ai = std::sqrt(std::max(gamma_gas*pi/ri, 1.0e-12));
-        const double lam = std::abs(Vni) + ai;
+        const double lam_base = std::abs(Vni) + ai;
+        const double extra_damp = 2.0;
+        const double lam_boost = (m_ramp_factor < 1.0)
+                                     ? extra_damp * std::abs(pi - m_p_inf) /
+                                           std::max(ri * ai, 1.0e-12)
+                                     : 0.0;
+        const double lam = lam_base + lam_boost;
         double H[4]; for (int c=0;c<4;++c) H[c]=0.5*(Fi[c]+Fe[c])-0.5*lam*(Ue[c]-Ui[c]);
         const double fjw = fe_face_values.JxW(q);
+
+        if (m_collect_farfield_rhoe_probe) {
+          const double contrib = std::abs(H[3]) * fjw;
+          if (contrib > m_farfield_rhoe_max_contrib) {
+            m_farfield_rhoe_max_contrib = contrib;
+            m_farfield_rhoe_probe_p_int = pi;
+            m_farfield_rhoe_probe_rhoE_int = Ui[3];
+            m_farfield_rhoe_probe_Vn_int = Vni;
+            m_farfield_rhoe_probe_lam = lam;
+            m_farfield_rhoe_probe_point = fe_face_values.quadrature_point(q);
+          }
+        }
+
         const double nte = std::max(m_ramp_factor*m_nu_tilde_inf, 0.0);
         const double nti = std::max(fv[q](4)/ri, 0.0);
         const double Hnt = 0.5*(nti*Vni + nte*Vne) - 0.5*lam*(m_rho_inf*nte - ri*nti);
@@ -1322,7 +1382,13 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
             const auto n = fe_face_values.normal_vector(q);
             const double Vni = u * n[0] + v * n[1];
             const double ai = std::sqrt(std::max(gamma_gas * p / rho, 1.0e-12));
-            const double lam = std::abs(Vni) + ai; // frozen in this linearization
+            const double lam_base = std::abs(Vni) + ai;
+            const double extra_damp = 2.0;
+            const double lam_boost = (m_ramp_factor < 1.0)
+                         ? extra_damp * std::abs(p - m_p_inf) /
+                           std::max(rho * ai, 1.0e-12)
+                         : 0.0;
+            const double lam = lam_base + lam_boost; // frozen in this linearization
             const double JxW = fe_face_values.JxW(q);
 
             for (unsigned int i = 0; i < dofs_per_cell; ++i) {
@@ -1705,7 +1771,8 @@ void CFD_LifeX::initializeVariableScaling() {
       std::max(m_rho_inf * m_nu_tilde_inf, 1.0e-3)              // ~0.12
   };
   for (int c = 0; c < 5; ++c)
-    m_var_scale[c] = 1.0 / ref[c];
+    m_var_scale_nominal[c] = 1.0 / ref[c];
+  m_var_scale = m_var_scale_nominal;
   m_var_scale_initialized = true;
 
   std::cout << "[LifeX]   DIAG: variable scaling D = [";
@@ -1822,6 +1889,42 @@ void CFD_LifeX::solve() {
   const std::string dt_str = getParameter("time_dt");
   if (!dt_str.empty()) m_dt = std::stod(dt_str);
 
+  const std::string use_ptc_str = getParameter("use_ptc");
+  if (!use_ptc_str.empty()) {
+    m_use_ptc = (use_ptc_str == "1" || use_ptc_str == "true" ||
+                 use_ptc_str == "TRUE" || use_ptc_str == "on" ||
+                 use_ptc_str == "ON" || use_ptc_str == "yes" ||
+                 use_ptc_str == "YES");
+  }
+
+  const std::string ptc_tau0_str = getParameter("ptc_tau0");
+  if (!ptc_tau0_str.empty()) m_ptc_tau0 = std::stod(ptc_tau0_str);
+
+  const std::string ptc_ser_exp_str = getParameter("ptc_ser_exp");
+  if (!ptc_ser_exp_str.empty()) m_ptc_ser_exp = std::stod(ptc_ser_exp_str);
+
+  const std::string adaptive_scaling_str = getParameter("adaptive_scaling");
+  if (!adaptive_scaling_str.empty()) {
+    m_use_adaptive_scaling = (adaptive_scaling_str == "1" ||
+                              adaptive_scaling_str == "true" ||
+                              adaptive_scaling_str == "TRUE" ||
+                              adaptive_scaling_str == "on" ||
+                              adaptive_scaling_str == "ON" ||
+                              adaptive_scaling_str == "yes" ||
+                              adaptive_scaling_str == "YES");
+  }
+
+  const std::string adaptive_retries_str = getParameter("adaptive_scaling_retries");
+  if (!adaptive_retries_str.empty()) {
+    m_adaptive_scaling_retries =
+        static_cast<unsigned int>(std::max(0, std::stoi(adaptive_retries_str)));
+  }
+
+  const std::string adaptive_eps_str = getParameter("adaptive_scaling_eps");
+  if (!adaptive_eps_str.empty()) {
+    m_adaptive_scaling_eps = std::max(1.0e-30, std::stod(adaptive_eps_str));
+  }
+
   const std::string t_end_str = getParameter("time_end");
   if (!t_end_str.empty()) m_t_end = std::stod(t_end_str);
 
@@ -1887,6 +1990,13 @@ void CFD_LifeX::solve() {
             << "        debug_probes   = " << (m_debug_probes ? "on" : "off") << std::endl
             << "        check_jacobian = " << (m_check_jacobian ? "on" : "off") << std::endl
             << "        segregated     = " << (m_segregated_solver ? "on" : "off") << std::endl
+            << "        use_ptc        = " << (m_use_ptc ? "on" : "off") << std::endl
+            << "        ptc_tau0       = " << m_ptc_tau0 << std::endl
+            << "        ptc_ser_exp    = " << m_ptc_ser_exp << std::endl
+            << "        adaptive_scaling = "
+            << (m_use_adaptive_scaling ? "on" : "off") << std::endl
+            << "        adaptive_retries = " << m_adaptive_scaling_retries << std::endl
+            << "        adaptive_eps     = " << m_adaptive_scaling_eps << std::endl
             << "        wall_bid  = " << m_wall_boundary_id << std::endl
             << "        far_bid   = " << m_farfield_boundary_id << std::endl
             << "        output_N  = " << output_freq << std::endl
@@ -1906,7 +2016,10 @@ void CFD_LifeX::solve() {
   if (!m_var_scale_initialized)
     initializeVariableScaling();
 
+  double ptc_tau = (m_ptc_tau0 > 0.0) ? m_ptc_tau0 : m_dt;
+
   for (unsigned int time_step = 1; time_step <= n_steps; ++time_step) {
+    m_current_time_step = static_cast<int>(time_step);
     current_time = static_cast<double>(time_step) * m_dt;
     m_ramp_factor = (m_t_ramp > 0.0)
                         ? std::min(1.0, current_time / m_t_ramp)
@@ -1920,16 +2033,30 @@ void CFD_LifeX::solve() {
     // Save U^n as the previous solution for the mass term
     m_solution_old = m_solution;
 
-    // ------------------------------------------------------------------
-    // Newton loop at this time step (fixed dt, no adaptive retry)
-    // ------------------------------------------------------------------
-    assembleResidual();
-    m_assembled = true;
-
     bool time_step_converged = false;
     bool force_time_step_retry = false;
     unsigned int used_newton_iterations = 0;
-    bool jacobian_checked_this_step = false;
+    unsigned int adaptive_retry_count = 0;
+    std::array<double, 5> retry_var_scale = m_var_scale_nominal;
+
+    // Retry the whole Newton step with updated scaling when enabled.
+    for (;;) {
+      m_solution = m_solution_old;
+      m_var_scale = retry_var_scale;
+      m_current_newton_iteration = -1;
+
+      assembleResidual();
+      m_assembled = true;
+
+      force_time_step_retry = false;
+      bool jacobian_checked_this_step = false;
+      bool ptc_residual_history_valid = false;
+      double ptc_prev_residual = 0.0;
+
+      if (m_use_ptc) {
+        // Reset PTC tau at the start of each (re)attempt of the time step.
+        ptc_tau = (m_ptc_tau0 > 0.0) ? m_ptc_tau0 : m_dt;
+      }
 
     // Freeze the per-component reference on the very first |R0| we ever see.
     // This must happen before computing the scaled residual norm so that
@@ -1955,6 +2082,7 @@ void CFD_LifeX::solve() {
     }
 
     for (unsigned int iteration = 0; iteration < m_max_newton_iterations; ++iteration) {
+      m_current_newton_iteration = static_cast<int>(iteration);
       used_newton_iterations = iteration + 1;
 
       // Guard against corrupted state before assembling a new Jacobian.
@@ -2023,6 +2151,17 @@ void CFD_LifeX::solve() {
                     << ". Advancing with rollback state." << std::endl;
           force_time_step_retry = true;
           break;
+        }
+      }
+
+      if (m_use_ptc) {
+        const double inv_tau = 1.0 / std::max(ptc_tau, 1.0e-30);
+        for (unsigned int i = 0; i < m_system_matrix.m(); ++i) {
+          const double mii = (m_mass_diag.size() == m_system_matrix.m()) ? m_mass_diag(i) : 1.0;
+          m_system_matrix.add(i, i, mii * inv_tau);
+        }
+        if (m_debug_probes || iteration < 2) {
+          std::cout << "[LifeX]   PTC: tau = " << ptc_tau << std::endl;
         }
       }
 
@@ -2289,6 +2428,17 @@ void CFD_LifeX::solve() {
                 << "  |δU|_∞ = " << update_norm_linf
                 << "  ω = " << omega << std::endl;
 
+      if (m_use_ptc) {
+        if (ptc_residual_history_valid && std::isfinite(residual_norm) && residual_norm > 0.0) {
+          const double ratio = std::max(ptc_prev_residual / residual_norm, 1.0e-6);
+          const double growth = std::pow(ratio, m_ptc_ser_exp);
+          ptc_tau *= growth;
+          ptc_tau = std::min(std::max(ptc_tau, 1.0e-12), 1.0e12);
+        }
+        ptc_prev_residual = std::max(residual_norm, 1.0e-30);
+        ptc_residual_history_valid = true;
+      }
+
       if (m_debug_probes && iteration == 0) {
         printResidualLocalization(m_system_rhs, "post-iter1");
       }
@@ -2314,6 +2464,51 @@ void CFD_LifeX::solve() {
       time_step_converged = false;
 
     if (!time_step_converged) {
+      if (m_use_adaptive_scaling &&
+          adaptive_retry_count < m_adaptive_scaling_retries) {
+        std::array<double, 5> block_norm_sq{{0.0, 0.0, 0.0, 0.0, 0.0}};
+        for (unsigned int i = 0; i < m_system_rhs.size(); ++i) {
+          const unsigned int comp = m_dof_block_comp[i];
+          const double v = m_system_rhs(i);
+          block_norm_sq[comp] += v * v;
+        }
+
+        std::array<double, 5> block_norms{{0.0, 0.0, 0.0, 0.0, 0.0}};
+        std::array<double, 5> adaptive_scale{{1.0, 1.0, 1.0, 1.0, 1.0}};
+        for (unsigned int c = 0; c < 5; ++c) {
+          block_norms[c] = std::sqrt(block_norm_sq[c]);
+          adaptive_scale[c] =
+              1.0 / std::max(block_norms[c], m_adaptive_scaling_eps);
+        }
+
+        const double min_scale = *std::min_element(adaptive_scale.begin(),
+                                                   adaptive_scale.end());
+        const double safe_min_scale = std::max(min_scale, m_adaptive_scaling_eps);
+        for (unsigned int c = 0; c < 5; ++c) {
+          retry_var_scale[c] = adaptive_scale[c] / safe_min_scale;
+        }
+
+        adaptive_retry_count++;
+        if (m_debug_probes) {
+          std::cout << "[LifeX]   Adaptive scaling retry "
+                    << adaptive_retry_count << "/" << m_adaptive_scaling_retries
+                    << ": block_norms=["
+                    << block_norms[0] << ", " << block_norms[1] << ", "
+                    << block_norms[2] << ", " << block_norms[3] << ", "
+                    << block_norms[4] << "]" << std::endl;
+          std::cout << "[LifeX]     new D = ["
+                    << retry_var_scale[0] << ", " << retry_var_scale[1] << ", "
+                    << retry_var_scale[2] << ", " << retry_var_scale[3] << ", "
+                    << retry_var_scale[4] << "]" << std::endl;
+        }
+
+        if (m_use_ptc) {
+          ptc_tau = (m_ptc_tau0 > 0.0) ? m_ptc_tau0 : m_dt;
+        }
+
+        continue;
+      }
+
       if (m_debug_probes) {
         bool has_non_finite = false;
         unsigned int first_bad_row = 0;
@@ -2393,6 +2588,10 @@ void CFD_LifeX::solve() {
 
       throw std::runtime_error(
           "[LifeX] Newton failed to converge: aborting run as requested (no advance-with-warning).");
+    }
+
+      // Converged: leave adaptive retry loop and finalize this time step.
+      break;
     }
 
     const std::pair<double, double> coeffs = computeAerodynamicCoefficients();

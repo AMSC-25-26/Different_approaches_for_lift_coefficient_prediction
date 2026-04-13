@@ -64,10 +64,18 @@ SEGREGATED_SOLVER="${SEGREGATED_SOLVER:-0}"
 ARMIJO_C="${ARMIJO_C:-1e-2}"
 NEWTON_UPDATE_TOL="${NEWTON_UPDATE_TOL:-1e-6}"
 NEWTON_SCALED_NORM="${NEWTON_SCALED_NORM:-1}"
+USE_PTC="${USE_PTC:-0}"
+PTC_TAU0="${PTC_TAU0:--1.0}"
+PTC_SER_EXP="${PTC_SER_EXP:-1.0}"
+ADAPTIVE_SCALING="${ADAPTIVE_SCALING:-0}"
+ADAPTIVE_SCALING_RETRIES="${ADAPTIVE_SCALING_RETRIES:-2}"
+ADAPTIVE_SCALING_EPS="${ADAPTIVE_SCALING_EPS:-1e-10}"
 
 echo "[run] Parametri caso:" | tee -a "${LIVE_LOG}"
 echo "      ALPHA=${ALPHA}, RE=${REYNOLDS_TARGET}, MU=${MU_INF}" | tee -a "${LIVE_LOG}"
 echo "      dt=${TIME_DT}, tend=${TIME_END}, tramp=${TIME_RAMP}" | tee -a "${LIVE_LOG}"
+echo "      PTC use=${USE_PTC}, tau0=${PTC_TAU0}, ser=${PTC_SER_EXP}" | tee -a "${LIVE_LOG}"
+echo "      adaptive_scaling=${ADAPTIVE_SCALING}, retries=${ADAPTIVE_SCALING_RETRIES}, eps=${ADAPTIVE_SCALING_EPS}" | tee -a "${LIVE_LOG}"
 echo "      threads=${OMP_THREADS}" | tee -a "${LIVE_LOG}"
 echo "      mesh=${MESH_FILE}" | tee -a "${LIVE_LOG}"
 if [[ -n "${INITIAL_SOLUTION_FILE}" ]]; then
@@ -101,6 +109,12 @@ CMD=(
   "--armijo_c=${ARMIJO_C}"
   "--newton_update_tol=${NEWTON_UPDATE_TOL}"
   "--newton_scaled_norm=${NEWTON_SCALED_NORM}"
+  "--use_ptc=${USE_PTC}"
+  "--ptc_tau0=${PTC_TAU0}"
+  "--ptc_ser_exp=${PTC_SER_EXP}"
+  "--adaptive_scaling=${ADAPTIVE_SCALING}"
+  "--adaptive_scaling_retries=${ADAPTIVE_SCALING_RETRIES}"
+  "--adaptive_scaling_eps=${ADAPTIVE_SCALING_EPS}"
 )
 
 if [[ -n "${REYNOLDS_TARGET}" ]]; then
