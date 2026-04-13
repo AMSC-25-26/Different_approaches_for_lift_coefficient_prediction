@@ -2,18 +2,10 @@
 #include <stdexcept>
 #include <filesystem>
 
-// -----------------------------------------------------------------
-// Construction
-// -----------------------------------------------------------------
-
 CFD_OpenFOAM::CFD_OpenFOAM()
     : CFD("OpenFOAM")
 {
 }
-
-// -----------------------------------------------------------------
-// Pipeline stages
-// -----------------------------------------------------------------
 
 void CFD_OpenFOAM::assemble()
 {
@@ -78,10 +70,6 @@ void CFD_OpenFOAM::output(const std::string &outputDir)
 
     std::cout << "[OpenFOAM] Output complete." << std::endl;
 }
-
-// -----------------------------------------------------------------
-// Post-processing
-// -----------------------------------------------------------------
 
 double CFD_OpenFOAM::computeLiftCoefficient() const
 {

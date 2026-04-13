@@ -1,19 +1,3 @@
-// ===================================================================
-// MODIFICHE UNSTEADY – variabili membro da aggiungere a CFD_LifeX.hpp
-// ===================================================================
-//
-//  // --- Time-stepping (unsteady ramp approach) ---
-//  double m_dt          = 0.01;   // physical time step [s]
-//  double m_t_ramp      = 10.0;   // ramp duration [s]
-//  double m_t_end       = 10.0;   // total simulation time [s] (>= m_t_ramp)
-//  double m_ramp_factor = 1.0;    // current ramp scale factor ∈ [0,1]
-//  bool   m_unsteady_mode = false; // unused flag (kept for compatibility)
-//  dealii::Vector<double> m_solution_old; // U^n  (previous time step)
-//
-//  NOTE: m_cfl_pseudo can be removed from .hpp if it was only used in
-//        the old pseudo-time Newton loop (now replaced by physical Δt).
-// ===================================================================
-
 #include "CFD_LifeX.hpp"
 #include <cmath>
 #include <filesystem>
@@ -22,33 +6,6 @@
 #include <limits>
 #include <random>
 #include <stdexcept>
-
-// =================================================================
-// MODIFICATIONS FOR UNSTEADY RAMP APPROACH
-// =================================================================
-// The following members must be added to CFD_LifeX.hpp:
-//
-// --- In the private section ---
-//
-//   // Unsteady time-stepping
-//   dealii::Vector<double>  m_solution_old;   // u^n  (previous time step)
-//   bool                    m_unsteady_mode;  // true = adds M/Δt terms
-//   double                  m_dt;             // time step [s]
-//   double                  m_t_ramp;         // ramp duration [s]
-//   double                  m_t_end;          // total simulation time [s]
-//   double                  m_ramp_factor;    // current ramp value ∈ [0,1]
-//
-// --- In the public section ---
-//
-//   void solveUnsteady(const std::string &outputDir);
-//
-// --- Setters (optional but recommended) ---
-//
-//   void setTimeStep   (double dt)     { m_dt     = dt;     }
-//   void setRampTime   (double t_ramp) { m_t_ramp = t_ramp; }
-//   void setEndTime    (double t_end)  { m_t_end  = t_end;  }
-//
-// =================================================================
 
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/fe/fe_values.h>
@@ -59,13 +16,11 @@
 #include <deal.II/numerics/data_out.h>
 #include <deal.II/numerics/vector_tools.h>
 
-// Physical constants & Spalart-Allmaras closure coefficients
 namespace {
 constexpr double gamma_gas = 1.4; // ratio of specific heats (air)
-constexpr double c_p_air =
-    1004.5; // specific heat at constant pressure [J/(kg·K)]
+constexpr double c_p_air = 1004.5; // specific heat at constant pressure [J/(kg·K)]
 
-// --- Spalart-Allmaras model constants (standard SA-neg) ---
+// Spalart-Allmaras model constants (SA-neg)
 constexpr double c_b1 = 0.1355;
 constexpr double c_b2 = 0.622;
 constexpr double sigma_sa = 2.0 / 3.0; // σ in the SA model
@@ -81,17 +36,12 @@ constexpr double c_w1 =
     c_b1 / (kappa_sa * kappa_sa) + (1.0 + c_b2) / sigma_sa;
 } // namespace
 
-// -----------------------------------------------------------------
-// Construction
-// -----------------------------------------------------------------
-
 CFD_LifeX::CFD_LifeX()
     : CFD("LifeX"),
       m_fe(dealii::FE_Q<2>(1),
            5) // 5 components: [rho, rho*u, rho*v, rho*E, rho*nu_tilde]
       ,
       m_dof_handler(m_triangulation),
-      // --- Unsteady / ramp defaults ---
       m_unsteady_mode(false),
       m_dt(0.001),       // 1 ms time step
       m_t_ramp(40.0),    // 40-second smooth ramp
@@ -99,15 +49,10 @@ CFD_LifeX::CFD_LifeX()
       m_ramp_factor(1.0) // 1.0 = full freestream (steady default)
 {}
 
-// -----------------------------------------------------------------
-// Pipeline stages
-// -----------------------------------------------------------------
-
 void CFD_LifeX::assemble() {
   validateSetup();
   computeFreestreamState();
 
-  // Read fd_scheme early so Step 2 (assembleLinearized) uses the requested mode.
   const std::string fd_scheme_str = getParameter("fd_scheme");
   if (!fd_scheme_str.empty()) {
     if (fd_scheme_str == "forward" || fd_scheme_str == "centered" ||
@@ -133,9 +78,6 @@ void CFD_LifeX::assemble() {
     }
   }
 
-  // ------------------------------------------------------------------
-  // Step 1: Read the mesh into the deal.II Triangulation (only once)
-  // ------------------------------------------------------------------
   if (!m_mesh_loaded) {
     dealii::GridIn<2> grid_in;
     grid_in.attach_triangulation(m_triangulation);
@@ -147,7 +89,6 @@ void CFD_LifeX::assemble() {
       throw std::runtime_error("[LifeX] Cannot find mesh file: " + filepath);
     }
 
-    // Open the mesh file
     std::ifstream mesh_file(filepath);
     if (!mesh_file.is_open()) {
         throw std::runtime_error("[LifeX] Failed to open mesh file: " + filepath);
@@ -156,22 +97,14 @@ void CFD_LifeX::assemble() {
     grid_in.read_msh(mesh_file);
     mesh_file.close();
 
-    // Cache wall vertices for distance computation
     initializeWallPoints();
 
-
-    // ------------------------------------------------------------------
-    // Step 2: Distribute degrees of freedom
-    // ------------------------------------------------------------------
     m_dof_handler.distribute_dofs(m_fe);
 
     std::cout << "[LifeX] Mesh loaded: " << m_triangulation.n_active_cells()
               << " active cells, " << m_dof_handler.n_dofs() << " DoFs."
               << std::endl;
 
-    // ------------------------------------------------------------------
-    // Step 2b: Allocate linear algebra structures (monolithic)
-    // ------------------------------------------------------------------
     dealii::DynamicSparsityPattern dsp(m_dof_handler.n_dofs(),
                                        m_dof_handler.n_dofs());
     dealii::DoFTools::make_sparsity_pattern(m_dof_handler, dsp);
@@ -215,9 +148,6 @@ void CFD_LifeX::assemble() {
     std::cout << "[LifeX] PTC mass diagonal initialized (avg lumped mass = "
               << mass_diag_value << ")." << std::endl;
 
-    // ------------------------------------------------------------------
-    // Step 2c: Initialize solution (optionally from checkpoint file)
-    // ------------------------------------------------------------------
     const std::string initial_solution_file = getParameter("initial_solution_file");
     if (!initial_solution_file.empty()) {
       std::ifstream init_in(initial_solution_file, std::ios::binary);
@@ -279,18 +209,11 @@ void CFD_LifeX::assemble() {
     m_mesh_loaded = true;
   }
 
-  // ------------------------------------------------------------------
-  // Step 3: Assemble the FEM residual
-  // ------------------------------------------------------------------
   assembleResidual();
 
   m_assembled = true;
   std::cout << "[LifeX] Assembly complete." << std::endl;
 }
-
-// -----------------------------------------------------------------
-// Initialize solution to uniform freestream
-// -----------------------------------------------------------------
 
 void CFD_LifeX::initializeSolutionToFreestream() {
   std::cout << "[LifeX] Initializing solution to zero-velocity state "
@@ -327,10 +250,6 @@ void CFD_LifeX::initializeSolutionToFreestream() {
   std::cout << "[LifeX] Solution initialized: L2 norm = "
             << m_solution.l2_norm() << std::endl;
 }
-
-// -----------------------------------------------------------------
-// Assemble FEM residual (RHS only) from current m_solution
-// -----------------------------------------------------------------
 
 void CFD_LifeX::assembleResidual() {
   m_system_rhs = 0.0;
@@ -390,11 +309,6 @@ void CFD_LifeX::assembleResidual() {
               << std::endl;
   }
 }
-
-// -----------------------------------------------------------------
-// Per-cell residual computation (used by both assembleResidual and
-// assembleLinearized for global FD Jacobian)
-// -----------------------------------------------------------------
 
 void CFD_LifeX::assembleResidualOnCell(
     const dealii::DoFHandler<2>::active_cell_iterator& cell,
@@ -849,10 +763,6 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
   }
 }
 
-// -----------------------------------------------------------------
-// Freestream state computation (ISA 5000 m)
-// -----------------------------------------------------------------
-
 void CFD_LifeX::computeFreestreamState() {
   // Base flight conditions (ISA 5000 m), overridable at runtime.
   auto get_double_parameter = [this](const std::string &key,
@@ -944,10 +854,6 @@ void CFD_LifeX::computeFreestreamState() {
   std::cout << "        ν̃_inf = " << m_nu_tilde_inf << " m²/s" << std::endl;
 }
 
-// -----------------------------------------------------------------
-// Wall distance computation for SA model
-// -----------------------------------------------------------------
-
 void CFD_LifeX::initializeWallPoints() {
   m_wall_points.clear();
   auto point_cmp = [](const dealii::Point<2> &a, const dealii::Point<2> &b) {
@@ -1007,14 +913,6 @@ double CFD_LifeX::computeDistanceToWall(const dealii::Point<2> &p) const {
   }
   return std::max(min_dist, 1.0e-12);
 }
-
-// -----------------------------------------------------------------
-// Linearized system (Global FD Newton Jacobian)
-//
-// Key fix: perturb the GLOBAL DoF vector m_solution, then recompute
-// the cell residual. This correctly captures ∂G/∂(∇U) because
-// fe_values.get_function_gradients() sees the perturbed gradients.
-// -----------------------------------------------------------------
 
 void CFD_LifeX::assembleLinearized() {
   if (!m_assembled) {
@@ -1560,10 +1458,6 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
   m_ramp_factor = frozen_ramp;
 }
 
-// -----------------------------------------------------------------
-// Newton globalization helpers
-// -----------------------------------------------------------------
-
 void CFD_LifeX::initializeResidualReference(const dealii::Vector<double>& R0) const {
   std::array<double, 5> sq{{0.0, 0.0, 0.0, 0.0, 0.0}};
   std::vector<dealii::types::global_dof_index> dofs(m_fe.dofs_per_cell);
@@ -1757,10 +1651,6 @@ void CFD_LifeX::runJacobianConsistencyCheck() {
   m_assembled = true;
 }
 
-// -----------------------------------------------------------------
-// Variable scaling for Newton linear system
-// -----------------------------------------------------------------
-
 void CFD_LifeX::initializeVariableScaling() {
   const double V = std::sqrt(m_u_inf * m_u_inf + m_v_inf * m_v_inf);
   const double ref[5] = {
@@ -1797,19 +1687,12 @@ void CFD_LifeX::unscaleNewtonUpdate() {
     m_newton_update(i) *= m_var_scale[m_dof_block_comp[i]];
 }
 
-// -----------------------------------------------------------------
-// Newton solver
-// -----------------------------------------------------------------
-
 void CFD_LifeX::solve() {
   if (!m_assembled) {
     throw std::runtime_error(
         "[LifeX] System not assembled. Call assemble() first.");
   }
 
-  // ------------------------------------------------------------------
-  // Read parameters
-  // ------------------------------------------------------------------
   const std::string max_iter_str = getParameter("newton_max_iter");
   if (!max_iter_str.empty())
     m_max_newton_iterations = static_cast<unsigned int>(std::stoi(max_iter_str));
@@ -2617,9 +2500,7 @@ void CFD_LifeX::solve() {
       m_solved = true;
     }
 
-    // ------------------------------------------------------------------
-    // Output: write VTU every output_freq steps and at the final step
-    // ------------------------------------------------------------------
+    // Write VTU every output_freq steps and at the final step
     if ((time_step % output_freq == 0) || (time_step == n_steps)) {
       // Write time-series VTU
       dealii::DataOut<2> data_out;
@@ -2694,12 +2575,8 @@ void CFD_LifeX::solve() {
             << " s" << std::endl;
 }
 
-// -----------------------------------------------------------------
-// Initialize solution to quiescent (zero-velocity) state
-// Used as the t=0 initial condition for the unsteady ramp approach.
-// Thermodynamic state is kept at freestream to avoid near-vacuum issues.
-// -----------------------------------------------------------------
-
+// Initialize to quiescent state (u=v=0) for unsteady ramp.
+// Thermodynamic state kept at freestream to avoid near-vacuum issues.
 void CFD_LifeX::initializeSolutionToZero() {
   std::cout << "[LifeX] Initializing solution to quiescent state (u=v=0)..."
             << std::endl;
@@ -2728,10 +2605,6 @@ void CFD_LifeX::initializeSolutionToZero() {
   std::cout << "[LifeX] Quiescent initialization done. L2 norm = "
             << m_solution.l2_norm() << std::endl;
 }
-
-// -----------------------------------------------------------------
-// VTK output using deal.II DataOut
-// -----------------------------------------------------------------
 
 void CFD_LifeX::output(const std::string &outputDir) {
   if (!m_solved) {
@@ -2814,10 +2687,6 @@ void CFD_LifeX::output(const std::string &outputDir) {
 
   std::cout << "[LifeX] Output complete." << std::endl;
 }
-
-// -----------------------------------------------------------------
-// Post-processing: Aerodynamic coefficients
-// -----------------------------------------------------------------
 
 std::pair<double, double> CFD_LifeX::computeAerodynamicCoefficients() const {
   const double alpha_rad = m_alpha_deg * M_PI / 180.0;
@@ -2902,10 +2771,6 @@ std::pair<double, double> CFD_LifeX::computeAerodynamicCoefficients() const {
   return {C_L, C_D};
 }
 
-// -----------------------------------------------------------------
-// Post-processing: Lift coefficient
-// -----------------------------------------------------------------
-
 double CFD_LifeX::computeLiftCoefficient() const {
   if (!m_solved) {
     std::cerr << "[LifeX] Warning: solve() has not been called yet."
@@ -2917,10 +2782,6 @@ double CFD_LifeX::computeLiftCoefficient() const {
   std::cout << "[LifeX] Lift coefficient C_L = " << coeffs.first << std::endl;
   return coeffs.first;
 }
-
-// -----------------------------------------------------------------
-// Post-processing: Drag coefficient
-// -----------------------------------------------------------------
 
 double CFD_LifeX::computeDragCoefficient() const {
   if (!m_solved) {

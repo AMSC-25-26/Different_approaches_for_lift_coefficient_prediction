@@ -1,18 +1,10 @@
 #include "CFD.hpp"
 #include <stdexcept>
 
-// -----------------------------------------------------------------
-// Construction
-// -----------------------------------------------------------------
-
 CFD::CFD(const std::string &name)
     : m_name(name), m_mesh(nullptr)
 {
 }
-
-// -----------------------------------------------------------------
-// Configuration
-// -----------------------------------------------------------------
 
 void CFD::setMesh(std::shared_ptr<Mesh> mesh)
 {
@@ -37,10 +29,6 @@ std::string CFD::getParameter(const std::string &key) const
     return (it != m_parameters.end()) ? it->second : "";
 }
 
-// -----------------------------------------------------------------
-// Pipeline convenience
-// -----------------------------------------------------------------
-
 void CFD::run(const std::string &outputDir)
 {
     std::cout << "[" << m_name << "] === Running full pipeline ===" << std::endl;
@@ -62,10 +50,6 @@ void CFD::run(const std::string &outputDir)
     std::cout << "[" << m_name << "] === Pipeline complete ===" << std::endl;
 }
 
-// -----------------------------------------------------------------
-// Post-processing (default implementations)
-// -----------------------------------------------------------------
-
 double CFD::computeLiftCoefficient() const
 {
     std::cerr << "[" << m_name
@@ -81,10 +65,6 @@ double CFD::computeDragCoefficient() const
               << std::endl;
     return 0.0;
 }
-
-// -----------------------------------------------------------------
-// Internal helpers
-// -----------------------------------------------------------------
 
 void CFD::validateSetup() const
 {

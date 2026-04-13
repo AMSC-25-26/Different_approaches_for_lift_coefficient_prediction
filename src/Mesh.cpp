@@ -76,10 +76,6 @@ int gmshElementNodeCount(const int type)
 }
 } // namespace
 
-// -----------------------------------------------------------------
-// Constructors
-// -----------------------------------------------------------------
-
 Mesh::Mesh(int dimension)
     : m_dimension(dimension)
 {
@@ -90,10 +86,6 @@ Mesh::Mesh(const std::string &filepath, int dimension)
 {
     load(filepath);
 }
-
-// -----------------------------------------------------------------
-// Public interface
-// -----------------------------------------------------------------
 
 void Mesh::load(const std::string &filepath)
 {
@@ -107,7 +99,6 @@ void Mesh::load(const std::string &filepath)
     m_elements.clear();
     m_boundaryPatches.clear();
 
-    // Determine format from extension
     std::string ext = std::filesystem::path(filepath).extension().string();
 
     if (ext == ".msh")
@@ -129,7 +120,7 @@ void Mesh::load(const std::string &filepath)
                 unsigned int n_phys = 0;
                 in >> n_phys;
                 std::string line;
-                std::getline(in, line); // consume endline after count
+                std::getline(in, line);
 
                 for (unsigned int i = 0; i < n_phys; ++i)
                 {
