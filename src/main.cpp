@@ -89,6 +89,7 @@ int main(int argc, char *argv[])
                     << "                     [--newton_max_backtrack=N] [--wall_boundary_id=id] [--farfield_boundary_id=id] [--debug_probes=0|1] [--check_jacobian=0|1]\n"
                     << "                     [--analytic_viscous_fallback_fd=0|1] [--remainder_fd_scheme=forward|centered]\n"
                     << "                     [--use_ptc=0|1] [--ptc_tau0=val] [--ptc_ser_exp=val]\n"
+                    << "                     [--use_nrbc=0|1] [--nrbc_damp_coeff=val] [--nrbc_adaptive_entropy=0|1] [--use_nrbc_kj=0|1]\n"
                     << "                     [--adaptive_scaling=0|1] [--adaptive_scaling_retries=N] [--adaptive_scaling_eps=val]\n";
                 return 0;
             }
@@ -149,6 +150,10 @@ int main(int argc, char *argv[])
         setParamFromCli("use_ptc", "0");
         setParamFromCli("ptc_tau0", "-1.0");
         setParamFromCli("ptc_ser_exp", "1.0");
+        setParamFromCli("use_nrbc", "0");
+        setParamFromCli("nrbc_damp_coeff", "1.0");
+        setParamFromCli("nrbc_adaptive_entropy", "0");
+        setParamFromCli("use_nrbc_kj", "0");
         setParamFromCli("adaptive_scaling", "0");
         setParamFromCli("adaptive_scaling_retries", "2");
         setParamFromCli("adaptive_scaling_eps", "1e-10");

@@ -279,7 +279,6 @@ void CFD_LifeX::assembleResidual() {
       dealii::update_values | dealii::update_gradients |
         dealii::update_normal_vectors | dealii::update_JxW_values |
         dealii::update_quadrature_points);
-
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
   dealii::Vector<double> cell_rhs(dofs_per_cell);
   std::vector<dealii::types::global_dof_index> local_dof_indices(dofs_per_cell);
@@ -491,7 +490,18 @@ void CFD_LifeX::assembleResidualOnCell(
       for (unsigned int q = 0; q < n_fq; ++q) {
         const double nx = fe_face_values.normal_vector(q)[0];
         const double ny = fe_face_values.normal_vector(q)[1];
-        const double ue = m_ramp_factor*m_u_inf, ve = m_ramp_factor*m_v_inf;
+        double ue = m_ramp_factor * m_u_inf;
+        double ve = m_ramp_factor * m_v_inf;
+        if (m_use_nrbc_kj) {
+          const auto xq = fe_face_values.quadrature_point(q);
+          const double dx = xq[0] - 0.25;
+          const double dy = xq[1] - 0.0;
+          const double r2 = std::max(dx * dx + dy * dy, 1.0e-2);
+          const double gamma_lag = m_cl_prev * 0.5 * m_V_inf * m_c_ref;
+          const double kappa = gamma_lag / (2.0 * std::acos(-1.0));
+          ue += -kappa * dy / r2;
+          ve +=  kappa * dx / r2;
+        }
         const double Ee = m_p_inf/((gamma_gas-1.0)*m_rho_inf) + 0.5*(ue*ue+ve*ve);
         const double Ue[4] = {m_rho_inf, m_rho_inf*ue, m_rho_inf*ve, m_rho_inf*Ee};
         const double Vne = ue*nx + ve*ny;
@@ -500,17 +510,71 @@ void CFD_LifeX::assembleResidualOnCell(
         const double pi = std::max((gamma_gas-1.0)*(fv[q](3)-0.5*ri*(ui*ui+vi*vi)), 1.0e-6*m_p_inf);
         const double Vni = ui*nx + vi*ny;
         const double Ui[4] = {fv[q](0), fv[q](1), fv[q](2), fv[q](3)};
-        const double Fe[4] = {Ue[0]*Vne, Ue[1]*Vne+m_p_inf*nx, Ue[2]*Vne+m_p_inf*ny, (Ue[3]+m_p_inf)*Vne};
-        const double Fi[4] = {Ui[0]*Vni, Ui[1]*Vni+pi*nx, Ui[2]*Vni+pi*ny, (Ui[3]+pi)*Vni};
-        const double ai = std::sqrt(std::max(gamma_gas*pi/ri, 1.0e-12));
-        const double lam_base = std::abs(Vni) + ai;
-        const double extra_damp = 2.0;
-        const double lam_boost = (m_ramp_factor < 1.0)
-                                     ? extra_damp * std::abs(pi - m_p_inf) /
-                                           std::max(ri * ai, 1.0e-12)
-                                     : 0.0;
-        const double lam = lam_base + lam_boost;
-        double H[4]; for (int c=0;c<4;++c) H[c]=0.5*(Fi[c]+Fe[c])-0.5*lam*(Ue[c]-Ui[c]);
+        double H[4] = {0.0, 0.0, 0.0, 0.0};
+        double lam = 0.0;
+        double Vn_bc = Vni;
+
+        if (m_use_nrbc) {
+          const double p_e = m_p_inf;
+          const double rho_e = m_rho_inf;
+          const double c_e = std::sqrt(std::max(gamma_gas * p_e / rho_e, 1.0e-12));
+          const double c_i = std::sqrt(gamma_gas * pi / ri);
+
+          const double Rp = Vni + 2.0 * c_i / (gamma_gas - 1.0);
+          const double Rm = Vne - 2.0 * c_e / (gamma_gas - 1.0);
+
+          Vn_bc = 0.5 * (Rp + Rm);
+          const double c_bc = 0.25 * (gamma_gas - 1.0) * (Rp - Rm);
+          const double c_bc_safe = std::max(c_bc, 1.0e-6 * c_e);
+
+          const double s_e = p_e / std::pow(rho_e, gamma_gas);
+          double s_bc = s_e;
+          if (m_nrbc_adaptive_entropy) {
+            const double s_i = pi / std::pow(ri, gamma_gas);
+            const double w_ext = std::min(1.0, std::abs(Vn_bc) / (c_bc_safe + 1.0e-10));
+            s_bc = (1.0 - w_ext) * s_i + w_ext * s_e;
+            s_bc = std::max(s_bc, 1.0e-18);
+          }
+          const double arg = (c_bc_safe * c_bc_safe) / (gamma_gas * s_bc);
+          const double p_bc = s_bc * std::pow(std::max(arg, 1.0e-18),
+                                              gamma_gas / (gamma_gas - 1.0));
+          const double rho_bc = gamma_gas * p_bc / (c_bc_safe * c_bc_safe);
+
+          const double u_bc = ui + (Vn_bc - Vni) * nx;
+          const double v_bc = vi + (Vn_bc - Vni) * ny;
+          const double rhoE_bc = p_bc / (gamma_gas - 1.0) +
+                                 0.5 * rho_bc * (u_bc * u_bc + v_bc * v_bc);
+
+          H[0] = rho_bc * Vn_bc;
+          H[1] = rho_bc * u_bc * Vn_bc + p_bc * nx;
+          H[2] = rho_bc * v_bc * Vn_bc + p_bc * ny;
+          H[3] = (rhoE_bc + p_bc) * Vn_bc;
+
+          // NRBC v2: damp only incoming energy waves to limit residual
+          // tangential/circulatory contamination without damping outgoing waves.
+          if (Vn_bc < 0.0 && m_nrbc_damp_coeff > 0.0) {
+            const double lam_ent = std::abs(Vn_bc) + c_bc_safe;
+            const double rhoE_target =
+                p_e / (gamma_gas - 1.0) +
+                0.5 * rho_bc * (ue * ue + ve * ve);
+            H[3] -= 0.5 * m_nrbc_damp_coeff * lam_ent * (rhoE_bc - rhoE_target);
+          }
+        } else {
+          const double Fe[4] = {Ue[0]*Vne, Ue[1]*Vne+m_p_inf*nx, Ue[2]*Vne+m_p_inf*ny, (Ue[3]+m_p_inf)*Vne};
+          const double Fi[4] = {Ui[0]*Vni, Ui[1]*Vni+pi*nx, Ui[2]*Vni+pi*ny, (Ui[3]+pi)*Vni};
+          const double ai = std::sqrt(std::max(gamma_gas*pi/ri, 1.0e-12));
+          const double lam_base = std::abs(Vni) + ai;
+          const double extra_damp = 2.0;
+          const double lam_boost = (m_ramp_factor < 1.0)
+                                       ? extra_damp * std::abs(pi - m_p_inf) /
+                                             std::max(ri * ai, 1.0e-12)
+                                       : 0.0;
+          lam = lam_base + lam_boost;
+          for (int c = 0; c < 4; ++c) {
+            H[c] = 0.5 * (Fi[c] + Fe[c]) - 0.5 * lam * (Ue[c] - Ui[c]);
+          }
+        }
+
         const double fjw = fe_face_values.JxW(q);
 
         if (m_collect_farfield_rhoe_probe) {
@@ -525,9 +589,17 @@ void CFD_LifeX::assembleResidualOnCell(
           }
         }
 
-        const double nte = std::max(m_ramp_factor*m_nu_tilde_inf, 0.0);
-        const double nti = std::max(fv[q](4)/ri, 0.0);
-        const double Hnt = 0.5*(nti*Vni + nte*Vne) - 0.5*lam*(m_rho_inf*nte - ri*nti);
+        double Hnt = 0.0;
+        if (m_use_nrbc) {
+          const double rhonu_i = std::max(fv[q](4), 0.0);
+          const double rhonu_bc = (Vn_bc < 0.0) ? 0.0 : rhonu_i;
+          Hnt = rhonu_bc * Vn_bc;
+        } else {
+          const double nte = std::max(m_ramp_factor*m_nu_tilde_inf, 0.0);
+          const double nti = std::max(fv[q](4)/ri, 0.0);
+          Hnt = 0.5*(nti*Vni + nte*Vne) - 0.5*lam*(m_rho_inf*nte - ri*nti);
+        }
+
         for (unsigned int i = 0; i < dofs_per_cell; ++i) {
           const unsigned int c = m_fe.system_to_component_index(i).first;
           if (c < 4)
@@ -1075,7 +1147,8 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
     dealii::FEFaceValues<2> fe_face_values(
       m_fe, face_quadrature_formula,
       dealii::update_values | dealii::update_normal_vectors |
-        dealii::update_JxW_values);
+        dealii::update_JxW_values |
+        dealii::update_quadrature_points);
 
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
   const unsigned int n_q_points = quadrature_formula.size();
@@ -1220,7 +1293,9 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
             }
           }
         } else if (bid == m_farfield_boundary_id) {
-          // Farfield flux Jacobian: linearize internal-state contribution with frozen LLF speed.
+          // Farfield flux Jacobian:
+          // - LLF mode: analytic linearization with frozen LLF speed.
+          // - NRBC mode: centered FD only on boundary flux (interior remains analytic).
           for (unsigned int q = 0; q < n_fq_points; ++q) {
             const double rho = std::max(face_v[q](0), 1.0e-12);
             const double mx = face_v[q](1);
@@ -1278,6 +1353,117 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
             B[3][3] = v * (1.0 + dp_dE);
 
             const auto n = fe_face_values.normal_vector(q);
+            const double JxW = fe_face_values.JxW(q);
+
+            if (m_use_nrbc) {
+              double ue = m_ramp_factor * m_u_inf;
+              double ve = m_ramp_factor * m_v_inf;
+              if (m_use_nrbc_kj) {
+                const auto xq = fe_face_values.quadrature_point(q);
+                const double dx = xq[0] - 0.25;
+                const double dy = xq[1] - 0.0;
+                const double r2 = std::max(dx * dx + dy * dy, 1.0e-2);
+                const double gamma_lag = m_cl_prev * 0.5 * m_V_inf * m_c_ref;
+                const double kappa = gamma_lag / (2.0 * std::acos(-1.0));
+                ue += -kappa * dy / r2;
+                ve +=  kappa * dx / r2;
+              }
+              const double p_e = m_p_inf;
+              const double rho_e = m_rho_inf;
+              const double c_e = std::sqrt(std::max(gamma_gas * p_e / rho_e, 1.0e-12));
+              const double Vne = ue * n[0] + ve * n[1];
+
+              const std::array<double, 4> U0{{face_v[q](0), face_v[q](1), face_v[q](2), face_v[q](3)}};
+
+              auto nrbc_flux = [&](const std::array<double, 4> &Uin) {
+                std::array<double, 4> F{{0.0, 0.0, 0.0, 0.0}};
+                const double rho_i = std::max(Uin[0], 1.0e-12);
+                const double u_i = Uin[1] / rho_i;
+                const double v_i = Uin[2] / rho_i;
+                const double p_i = std::max((gamma_gas - 1.0) *
+                                                (Uin[3] - 0.5 * rho_i * (u_i * u_i + v_i * v_i)),
+                                            1.0e-6 * m_p_inf);
+                const double c_i = std::sqrt(std::max(gamma_gas * p_i / rho_i, 1.0e-12));
+                const double Vn_i = u_i * n[0] + v_i * n[1];
+
+                const double Rp = Vn_i + 2.0 * c_i / (gamma_gas - 1.0);
+                const double Rm = Vne - 2.0 * c_e / (gamma_gas - 1.0);
+
+                const double Vn_bc = 0.5 * (Rp + Rm);
+                const double c_bc = 0.25 * (gamma_gas - 1.0) * (Rp - Rm);
+                const double c_bc_safe = std::max(c_bc, 1.0e-6 * c_e);
+
+                const double s_e = p_e / std::pow(rho_e, gamma_gas);
+                double s_bc = s_e;
+                if (m_nrbc_adaptive_entropy) {
+                  const double s_i = p_i / std::pow(rho_i, gamma_gas);
+                  const double w_ext = std::min(1.0, std::abs(Vn_bc) / (c_bc_safe + 1.0e-10));
+                  s_bc = (1.0 - w_ext) * s_i + w_ext * s_e;
+                  s_bc = std::max(s_bc, 1.0e-18);
+                }
+                const double arg = (c_bc_safe * c_bc_safe) / (gamma_gas * s_bc);
+                const double p_bc = s_bc * std::pow(std::max(arg, 1.0e-18),
+                                                    gamma_gas / (gamma_gas - 1.0));
+                const double rho_bc = gamma_gas * p_bc / (c_bc_safe * c_bc_safe);
+                const double u_bc = u_i + (Vn_bc - Vn_i) * n[0];
+                const double v_bc = v_i + (Vn_bc - Vn_i) * n[1];
+                const double rhoE_bc = p_bc / (gamma_gas - 1.0) +
+                                       0.5 * rho_bc * (u_bc * u_bc + v_bc * v_bc);
+
+                F[0] = rho_bc * Vn_bc;
+                F[1] = rho_bc * u_bc * Vn_bc + p_bc * n[0];
+                F[2] = rho_bc * v_bc * Vn_bc + p_bc * n[1];
+                F[3] = (rhoE_bc + p_bc) * Vn_bc;
+
+                if (Vn_bc < 0.0 && m_nrbc_damp_coeff > 0.0) {
+                  const double lam_ent = std::abs(Vn_bc) + c_bc_safe;
+                  const double rhoE_target =
+                      p_e / (gamma_gas - 1.0) +
+                      0.5 * rho_bc * (ue * ue + ve * ve);
+                  F[3] -= 0.5 * m_nrbc_damp_coeff * lam_ent *
+                          (rhoE_bc - rhoE_target);
+                }
+                return F;
+              };
+
+              const std::array<double, 4> fd_floor{{
+                  std::max(m_rho_inf, 1.0e-6),
+                  std::max(m_rho_inf * std::max(std::abs(m_u_inf), 1.0), 1.0e-6),
+                  std::max(m_rho_inf * std::max(std::abs(m_v_inf), 1.0), 1.0e-6),
+                  std::max(m_rho_inf * std::max(std::abs(m_E_inf), 1.0), 1.0e-6)}};
+
+              for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+                const unsigned int ci = m_fe.system_to_component_index(i).first;
+                if (ci >= 4) {
+                  continue;
+                }
+                const double phi_i = fe_face_values.shape_value(i, q);
+
+                for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+                  const unsigned int cj = m_fe.system_to_component_index(j).first;
+                  if (cj >= 4) {
+                    continue;
+                  }
+
+                  const double phi_j = fe_face_values.shape_value(j, q);
+                  const double mag = std::max(std::abs(U0[cj]), fd_floor[cj]);
+                  const double eps = std::max(m_fd_eps * mag, 1.0e-14);
+
+                  std::array<double, 4> Up = U0;
+                  std::array<double, 4> Um = U0;
+                  Up[cj] += eps;
+                  Um[cj] -= eps;
+
+                  const auto Fp = nrbc_flux(Up);
+                  const auto Fm = nrbc_flux(Um);
+                  const double dH = (Fp[ci] - Fm[ci]) / (2.0 * eps);
+
+                  cell_matrix(i, j) += -phi_i * dH * phi_j * JxW;
+                }
+              }
+              continue;
+            }
+
             const double Vni = u * n[0] + v * n[1];
             const double ai = std::sqrt(std::max(gamma_gas * p / rho, 1.0e-12));
             const double lam_base = std::abs(Vni) + ai;
@@ -1287,7 +1473,6 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
                            std::max(rho * ai, 1.0e-12)
                          : 0.0;
             const double lam = lam_base + lam_boost; // frozen in this linearization
-            const double JxW = fe_face_values.JxW(q);
 
             for (unsigned int i = 0; i < dofs_per_cell; ++i) {
               const unsigned int ci = m_fe.system_to_component_index(i).first;
@@ -1786,6 +1971,40 @@ void CFD_LifeX::solve() {
   const std::string ptc_ser_exp_str = getParameter("ptc_ser_exp");
   if (!ptc_ser_exp_str.empty()) m_ptc_ser_exp = std::stod(ptc_ser_exp_str);
 
+  const std::string use_nrbc_str = getParameter("use_nrbc");
+  if (!use_nrbc_str.empty()) {
+    m_use_nrbc = (use_nrbc_str == "1" || use_nrbc_str == "true" ||
+                  use_nrbc_str == "TRUE" || use_nrbc_str == "on" ||
+                  use_nrbc_str == "ON" || use_nrbc_str == "yes" ||
+                  use_nrbc_str == "YES");
+  }
+
+  const std::string nrbc_damp_coeff_str = getParameter("nrbc_damp_coeff");
+  if (!nrbc_damp_coeff_str.empty()) {
+    m_nrbc_damp_coeff = std::max(0.0, std::stod(nrbc_damp_coeff_str));
+  }
+
+  const std::string nrbc_adaptive_entropy_str =
+      getParameter("nrbc_adaptive_entropy");
+  if (!nrbc_adaptive_entropy_str.empty()) {
+    m_nrbc_adaptive_entropy =
+        (nrbc_adaptive_entropy_str == "1" ||
+         nrbc_adaptive_entropy_str == "true" ||
+         nrbc_adaptive_entropy_str == "TRUE" ||
+         nrbc_adaptive_entropy_str == "on" ||
+         nrbc_adaptive_entropy_str == "ON" ||
+         nrbc_adaptive_entropy_str == "yes" ||
+         nrbc_adaptive_entropy_str == "YES");
+  }
+
+  const std::string use_nrbc_kj_str = getParameter("use_nrbc_kj");
+  if (!use_nrbc_kj_str.empty()) {
+    m_use_nrbc_kj = (use_nrbc_kj_str == "1" || use_nrbc_kj_str == "true" ||
+                     use_nrbc_kj_str == "TRUE" || use_nrbc_kj_str == "on" ||
+                     use_nrbc_kj_str == "ON" || use_nrbc_kj_str == "yes" ||
+                     use_nrbc_kj_str == "YES");
+  }
+
   const std::string adaptive_scaling_str = getParameter("adaptive_scaling");
   if (!adaptive_scaling_str.empty()) {
     m_use_adaptive_scaling = (adaptive_scaling_str == "1" ||
@@ -1876,6 +2095,11 @@ void CFD_LifeX::solve() {
             << "        use_ptc        = " << (m_use_ptc ? "on" : "off") << std::endl
             << "        ptc_tau0       = " << m_ptc_tau0 << std::endl
             << "        ptc_ser_exp    = " << m_ptc_ser_exp << std::endl
+            << "        use_nrbc       = " << (m_use_nrbc ? "on" : "off") << std::endl
+            << "        nrbc_damp_coeff= " << m_nrbc_damp_coeff << std::endl
+            << "        nrbc_adapt_s   = "
+            << (m_nrbc_adaptive_entropy ? "on" : "off") << std::endl
+            << "        use_nrbc_kj    = " << (m_use_nrbc_kj ? "on" : "off") << std::endl
             << "        adaptive_scaling = "
             << (m_use_adaptive_scaling ? "on" : "off") << std::endl
             << "        adaptive_retries = " << m_adaptive_scaling_retries << std::endl
@@ -1907,6 +2131,9 @@ void CFD_LifeX::solve() {
     m_ramp_factor = (m_t_ramp > 0.0)
                         ? std::min(1.0, current_time / m_t_ramp)
                         : 1.0;
+
+    // Lagged circulation from previous converged step (Kutta-Joukowski mode).
+    // m_cl_prev is updated at the end of each converged physical step.
 
     std::cout << "\n[LifeX] ── Time step " << time_step << "/" << n_steps
               << "  t = " << current_time << " s"
@@ -2495,6 +2722,10 @@ void CFD_LifeX::solve() {
               << used_newton_iterations << ","
               << (time_step_converged ? 1 : 0) << "\n";
     force_csv.flush();
+
+    if (time_step_converged) {
+      m_cl_prev = cl;
+    }
 
     if (time_step == n_steps) {
       m_solved = true;

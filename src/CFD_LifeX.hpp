@@ -108,6 +108,13 @@ private:
   double m_ptc_tau0 = -1.0;
   double m_ptc_ser_exp = 1.0;
 
+  // Farfield boundary condition selector
+  bool m_use_nrbc = false;
+  double m_nrbc_damp_coeff = 1.0;
+  bool m_nrbc_adaptive_entropy = false;
+  bool m_use_nrbc_kj = false;
+  double m_cl_prev = 0.0;
+
   // Debug
   bool m_debug_probes = false;
   bool m_check_jacobian = false;
