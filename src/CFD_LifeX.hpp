@@ -98,6 +98,7 @@ private:
   // Numerical stabilization
   double m_c_art_visc = 0.5;
   double m_c_art_floor = 0.01;
+  double m_bp_coeff = 0.0;
   double m_c_supg_sa  = 1.0;
 
   // Numerical Jacobian
@@ -121,6 +122,9 @@ private:
   // Debug
   bool m_debug_probes = false;
   bool m_check_jacobian = false;
+  bool m_export_newton_iters = false;
+  unsigned int m_export_newton_step_start = 19;
+  unsigned int m_export_newton_step_end = 20;
   int m_current_time_step = -1;
   int m_current_newton_iteration = -1;
 

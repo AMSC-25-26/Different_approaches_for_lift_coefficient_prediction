@@ -87,7 +87,8 @@ int main(int argc, char *argv[])
                     << "                     [--output_freq=N] [--output_dir=path] [--force_csv=name]\n"
                     << "                     [--newton_max_iter=N] [--newton_tol=val] [--newton_abs_tol=val] [--fd_eps=val] [--fd_scheme=forward|centered|analytic|analytic_ad]\n"
                     << "                     [--newton_max_backtrack=N] [--wall_boundary_id=id] [--farfield_boundary_id=id] [--debug_probes=0|1] [--check_jacobian=0|1]\n"
-                    << "                     [--c_art_floor=val]\n"
+                    << "                     [--export_newton_iters=0|1] [--export_newton_step_start=N] [--export_newton_step_end=N]\n"
+                    << "                     [--c_art_floor=val] [--bp_coeff=val]\n"
                     << "                     [--analytic_viscous_fallback_fd=0|1] [--remainder_fd_scheme=forward|centered]\n"
                     << "                     [--use_ptc=0|1] [--ptc_tau0=val] [--ptc_ser_exp=val]\n"
                     << "                     [--use_nrbc=0|1] [--nrbc_damp_coeff=val] [--nrbc_adaptive_entropy=0|1] [--use_nrbc_kj=0|1]\n"
@@ -146,7 +147,11 @@ int main(int argc, char *argv[])
         setParamFromCli("farfield_boundary_id", "2");
         setParamFromCli("debug_probes", "0");
         setParamFromCli("check_jacobian", "0");
+        setParamFromCli("export_newton_iters", "0");
+        setParamFromCli("export_newton_step_start", "19");
+        setParamFromCli("export_newton_step_end", "20");
         setParamFromCli("c_art_floor", "0.01");
+        setParamFromCli("bp_coeff", "0.0");
         setParamFromCli("analytic_viscous_fallback_fd", "1");
         setParamFromCli("remainder_fd_scheme", "centered");
         setParamFromCli("segregated_solver", "0");

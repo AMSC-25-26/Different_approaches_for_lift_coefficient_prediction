@@ -462,6 +462,37 @@ void CFD_LifeX::assembleResidualOnCell(
     }
   }
 
+  // Brezzi-Pitkaranta pressure stabilization (continuity component only).
+  if (m_bp_coeff > 0.0) {
+    const double h_cell = cell->diameter();
+    const double c_sound_ref = std::sqrt(1.4 * m_p_inf / m_rho_inf);
+    const double tau_bp = m_bp_coeff * h_cell / c_sound_ref;
+    const double gm1 = gamma_gas - 1.0;
+
+    for (unsigned int q = 0; q < n_q_points; ++q) {
+      const double rho_q = std::max(sol_v[q](0), 1.0e-12);
+      const double u_q = sol_v[q](1) / rho_q;
+      const double v_q = sol_v[q](2) / rho_q;
+
+      const double dp_drho = -0.5 * gm1 * (u_q * u_q + v_q * v_q);
+      const double dp_drhou = -gm1 * u_q;
+      const double dp_drhov = -gm1 * v_q;
+      const double dp_drhoE = gm1;
+
+      const dealii::Tensor<1, 2> grad_p =
+          dp_drho * sol_g[q][0] + dp_drhou * sol_g[q][1] +
+          dp_drhov * sol_g[q][2] + dp_drhoE * sol_g[q][3];
+
+      const double JxW = fe_values.JxW(q);
+      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+        if (m_fe.system_to_component_index(i).first != 0) {
+          continue;
+        }
+        cell_rhs(i) += tau_bp * (grad_p * fe_values.shape_grad(i, q)) * JxW;
+      }
+    }
+  }
+
   // Boundary faces
   const unsigned int n_fq = fe_face_values.get_quadrature().size();
   std::vector<dealii::Vector<double>> fv(n_fq, dealii::Vector<double>(5));
@@ -793,6 +824,37 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
         cell_rhs(i) += fe_values.shape_value(i, q) * sa_source * JxW;
         const double vgp = u * fe_values.shape_grad(i, q)[0] + v * fe_values.shape_grad(i, q)[1];
         cell_rhs(i) -= m_c_supg_sa * tau_SA * vgp * R_SA * JxW;
+      }
+    }
+  }
+
+  // Brezzi-Pitkaranta pressure stabilization (continuity component only).
+  if (m_bp_coeff > 0.0) {
+    const double h_cell = cell->diameter();
+    const double c_sound_ref = std::sqrt(1.4 * m_p_inf / m_rho_inf);
+    const double tau_bp = m_bp_coeff * h_cell / c_sound_ref;
+    const double gm1 = gamma_gas - 1.0;
+
+    for (unsigned int q = 0; q < n_q_points; ++q) {
+      const double rho_q = std::max(sol_v[q](0), 1.0e-12);
+      const double u_q = sol_v[q](1) / rho_q;
+      const double v_q = sol_v[q](2) / rho_q;
+
+      const double dp_drho = -0.5 * gm1 * (u_q * u_q + v_q * v_q);
+      const double dp_drhou = -gm1 * u_q;
+      const double dp_drhov = -gm1 * v_q;
+      const double dp_drhoE = gm1;
+
+      const dealii::Tensor<1, 2> grad_p =
+          dp_drho * sol_g[q][0] + dp_drhou * sol_g[q][1] +
+          dp_drhov * sol_g[q][2] + dp_drhoE * sol_g[q][3];
+
+      const double JxW = fe_values.JxW(q);
+      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+        if (m_fe.system_to_component_index(i).first != 0) {
+          continue;
+        }
+        cell_rhs(i) += tau_bp * (grad_p * fe_values.shape_grad(i, q)) * JxW;
       }
     }
   }
@@ -2020,9 +2082,42 @@ void CFD_LifeX::solve() {
                         check_jacobian_str == "YES");
   }
 
+  const std::string export_newton_iters_str = getParameter("export_newton_iters");
+  if (!export_newton_iters_str.empty()) {
+    m_export_newton_iters = (export_newton_iters_str == "1" ||
+                             export_newton_iters_str == "true" ||
+                             export_newton_iters_str == "TRUE" ||
+                             export_newton_iters_str == "on" ||
+                             export_newton_iters_str == "ON" ||
+                             export_newton_iters_str == "yes" ||
+                             export_newton_iters_str == "YES");
+  }
+
+  const std::string export_step_start_str =
+      getParameter("export_newton_step_start");
+  if (!export_step_start_str.empty()) {
+    m_export_newton_step_start =
+        static_cast<unsigned int>(std::max(0, std::stoi(export_step_start_str)));
+  }
+
+  const std::string export_step_end_str = getParameter("export_newton_step_end");
+  if (!export_step_end_str.empty()) {
+    m_export_newton_step_end =
+        static_cast<unsigned int>(std::max(0, std::stoi(export_step_end_str)));
+  }
+
+  if (m_export_newton_step_start > m_export_newton_step_end) {
+    std::swap(m_export_newton_step_start, m_export_newton_step_end);
+  }
+
   const std::string c_art_floor_str = getParameter("c_art_floor");
   if (!c_art_floor_str.empty()) {
     m_c_art_floor = std::max(0.0, std::stod(c_art_floor_str));
+  }
+
+  const std::string bp_coeff_str = getParameter("bp_coeff");
+  if (!bp_coeff_str.empty()) {
+    m_bp_coeff = std::max(0.0, std::stod(bp_coeff_str));
   }
 
   const std::string segregated_solver_str = getParameter("segregated_solver");
@@ -2202,7 +2297,11 @@ void CFD_LifeX::solve() {
             << "        scaled_norm    = " << (m_use_scaled_norm ? "on" : "off") << std::endl
             << "        debug_probes   = " << (m_debug_probes ? "on" : "off") << std::endl
             << "        check_jacobian = " << (m_check_jacobian ? "on" : "off") << std::endl
+            << "        export_newton  = " << (m_export_newton_iters ? "on" : "off")
+            << " [" << m_export_newton_step_start << ", "
+            << m_export_newton_step_end << "]" << std::endl
             << "        c_art_floor    = " << m_c_art_floor << std::endl
+            << "        bp_coeff       = " << m_bp_coeff << std::endl
             << "        segregated     = " << (m_segregated_solver ? "on" : "off") << std::endl
             << "        use_ptc        = " << (m_use_ptc ? "on" : "off") << std::endl
             << "        ptc_tau0       = " << m_ptc_tau0 << std::endl
@@ -2230,6 +2329,106 @@ void CFD_LifeX::solve() {
     throw std::runtime_error("[LifeX] Failed to open aerodynamic CSV output file.");
   }
   force_csv << "step,time,CL,CD,newton_iterations,converged\n";
+
+  auto is_critical_export_step = [&](const unsigned int step) {
+    return (step >= m_export_newton_step_start &&
+            step <= m_export_newton_step_end);
+  };
+
+  auto write_state_vtu = [&](const std::string &vtu_path) {
+    dealii::DataOut<2> data_out;
+    data_out.attach_dof_handler(m_dof_handler);
+
+    std::vector<std::string> solution_names = {
+        "rho", "rho_u", "rho_v", "rho_E", "rho_nu_tilde"};
+    std::vector<dealii::DataComponentInterpretation::DataComponentInterpretation>
+        interpretation(5,
+                       dealii::DataComponentInterpretation::component_is_scalar);
+
+    data_out.add_data_vector(m_solution, solution_names,
+                             dealii::DataOut<2>::type_dof_data, interpretation);
+
+    dealii::Vector<double> density_v(m_triangulation.n_active_cells());
+    dealii::Vector<double> vx_v(m_triangulation.n_active_cells());
+    dealii::Vector<double> vy_v(m_triangulation.n_active_cells());
+    dealii::Vector<double> pressure_v(m_triangulation.n_active_cells());
+    dealii::Vector<double> mach_v(m_triangulation.n_active_cells());
+    dealii::Vector<double> vel_mag_v(m_triangulation.n_active_cells());
+
+    dealii::QGauss<2> q_mid(1);
+    dealii::FEValues<2> fev(m_fe, q_mid, dealii::update_values);
+    std::vector<dealii::Vector<double>> csol(1, dealii::Vector<double>(5));
+
+    unsigned int cidx = 0;
+    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+      fev.reinit(cell);
+      fev.get_function_values(m_solution, csol);
+      const double rho_c = std::max(csol[0](0), 1.0e-12);
+      const double uc = csol[0](1) / rho_c;
+      const double vc = csol[0](2) / rho_c;
+      const double rhoEc = csol[0](3);
+      const double pc =
+          (gamma_gas - 1.0) * (rhoEc - 0.5 * rho_c * (uc * uc + vc * vc));
+      const double Vc = std::sqrt(uc * uc + vc * vc);
+      const double ac = std::sqrt(gamma_gas * std::max(pc, 1.0e-12) / rho_c);
+
+      density_v(cidx) = rho_c;
+      vx_v(cidx) = uc;
+      vy_v(cidx) = vc;
+      pressure_v(cidx) = pc;
+      vel_mag_v(cidx) = Vc;
+      mach_v(cidx) = Vc / std::max(ac, 1.0e-12);
+      ++cidx;
+    }
+
+    data_out.add_data_vector(density_v, "density");
+    data_out.add_data_vector(vx_v, "vx");
+    data_out.add_data_vector(vy_v, "vy");
+    data_out.add_data_vector(pressure_v, "pressure");
+    data_out.add_data_vector(mach_v, "Mach");
+    data_out.add_data_vector(vel_mag_v, "velocity_magnitude");
+
+    data_out.build_patches();
+    std::ofstream vtu_out(vtu_path);
+    data_out.write_vtu(vtu_out);
+  };
+
+  auto print_solution_stats = [&](const unsigned int time_step,
+                                  const unsigned int newton_iter) {
+    double rho_min = std::numeric_limits<double>::max();
+    double rho_max = -std::numeric_limits<double>::max();
+    double p_min = std::numeric_limits<double>::max();
+    double p_max = -std::numeric_limits<double>::max();
+    double u_max = 0.0;
+
+    dealii::QGauss<2> q_mid(1);
+    dealii::FEValues<2> fev(m_fe, q_mid, dealii::update_values);
+    std::vector<dealii::Vector<double>> csol(1, dealii::Vector<double>(5));
+
+    for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+      fev.reinit(cell);
+      fev.get_function_values(m_solution, csol);
+
+      const double rho_c = std::max(csol[0](0), 1.0e-12);
+      const double uc = csol[0](1) / rho_c;
+      const double vc = csol[0](2) / rho_c;
+      const double rhoEc = csol[0](3);
+      const double pc =
+          (gamma_gas - 1.0) * (rhoEc - 0.5 * rho_c * (uc * uc + vc * vc));
+
+      rho_min = std::min(rho_min, rho_c);
+      rho_max = std::max(rho_max, rho_c);
+      p_min = std::min(p_min, pc);
+      p_max = std::max(p_max, pc);
+      u_max = std::max(u_max, std::sqrt(uc * uc + vc * vc));
+    }
+
+    std::cout << "[LifeX]   DIAG: Solution stats step " << time_step
+              << " Newton " << newton_iter
+              << ": rho=[" << rho_min << ", " << rho_max << "]"
+              << " p=[" << p_min << ", " << p_max << "]"
+              << " |u|_max=" << u_max << std::endl;
+  };
 
   // Allocate old-solution vector
   m_solution_old.reinit(m_dof_handler.n_dofs());
@@ -2653,6 +2852,21 @@ void CFD_LifeX::solve() {
                 << "  |δU|_∞ = " << update_norm_linf
                 << "  ω = " << omega << std::endl;
 
+      if (m_debug_probes && is_critical_export_step(time_step)) {
+        print_solution_stats(time_step, iteration + 1);
+      }
+
+      if (m_export_newton_iters && is_critical_export_step(time_step)) {
+        char newton_buf[96];
+        std::snprintf(newton_buf, sizeof(newton_buf),
+                      "/lifex_step%04u_newton%02u.vtu", time_step,
+                      iteration + 1);
+        const std::string newton_vtu_path = outputDir + newton_buf;
+        write_state_vtu(newton_vtu_path);
+        std::cout << "[LifeX]   Written Newton VTU: " << newton_vtu_path
+                  << std::endl;
+      }
+
       if (m_use_ptc) {
         if (ptc_residual_history_valid && std::isfinite(residual_norm) && residual_norm > 0.0) {
           const double ratio = std::max(ptc_prev_residual / residual_norm, 1.0e-6);
@@ -2848,53 +3062,11 @@ void CFD_LifeX::solve() {
 
     // Write VTU every output_freq steps and at the final step
     if ((time_step % output_freq == 0) || (time_step == n_steps)) {
-      // Write time-series VTU
-      dealii::DataOut<2> data_out;
-      data_out.attach_dof_handler(m_dof_handler);
-
-      std::vector<std::string> solution_names = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu_tilde"};
-      std::vector<dealii::DataComponentInterpretation::DataComponentInterpretation>
-          interpretation(5, dealii::DataComponentInterpretation::component_is_scalar);
-
-      data_out.add_data_vector(m_solution, solution_names,
-                               dealii::DataOut<2>::type_dof_data, interpretation);
-
-      // Derived fields
-      dealii::Vector<double> pressure_v(m_triangulation.n_active_cells());
-      dealii::Vector<double> mach_v(m_triangulation.n_active_cells());
-      dealii::Vector<double> vel_mag_v(m_triangulation.n_active_cells());
-
-      dealii::QGauss<2> q_mid(1);
-      dealii::FEValues<2> fev(m_fe, q_mid, dealii::update_values);
-      std::vector<dealii::Vector<double>> csol(1, dealii::Vector<double>(5));
-      unsigned int cidx = 0;
-      for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-        fev.reinit(cell);
-        fev.get_function_values(m_solution, csol);
-        const double rho_c = std::max(csol[0](0), 1.0e-12);
-        const double uc    = csol[0](1) / rho_c;
-        const double vc    = csol[0](2) / rho_c;
-        const double rhoEc = csol[0](3);
-        const double pc    = (gamma_gas - 1.0) * (rhoEc - 0.5 * rho_c * (uc * uc + vc * vc));
-        const double Vc    = std::sqrt(uc * uc + vc * vc);
-        const double ac    = std::sqrt(gamma_gas * std::max(pc, 1.0e-12) / rho_c);
-        pressure_v(cidx) = pc;
-        vel_mag_v(cidx)  = Vc;
-        mach_v(cidx)     = Vc / std::max(ac, 1.0e-12);
-        ++cidx;
-      }
-      data_out.add_data_vector(pressure_v, "pressure");
-      data_out.add_data_vector(mach_v,     "Mach");
-      data_out.add_data_vector(vel_mag_v,  "velocity_magnitude");
-
-      data_out.build_patches();
-
       // Filename: lifex_XXXX.vtu
       char buf[64];
       std::snprintf(buf, sizeof(buf), "/lifex_%04u.vtu", time_step);
       const std::string vtu_path = outputDir + buf;
-      std::ofstream vtu_out(vtu_path);
-      data_out.write_vtu(vtu_out);
+      write_state_vtu(vtu_path);
       std::cout << "[LifeX]   Written: " << vtu_path << std::endl;
     }
   }
@@ -2979,8 +3151,12 @@ void CFD_LifeX::output(const std::string &outputDir) {
   data_out.add_data_vector(m_solution, solution_names, dealii::DataOut<2>::type_dof_data,
                            interpretation);
 
-  // Also output derived fields: pressure, Mach, velocity magnitude
+  // Also output derived fields: density, velocity components, pressure, Mach,
+  // velocity magnitude.
   // Compute them as separate vectors
+  dealii::Vector<double> density(m_triangulation.n_active_cells());
+  dealii::Vector<double> vx(m_triangulation.n_active_cells());
+  dealii::Vector<double> vy(m_triangulation.n_active_cells());
   dealii::Vector<double> pressure(m_triangulation.n_active_cells());
   dealii::Vector<double> mach_number(m_triangulation.n_active_cells());
   dealii::Vector<double> velocity_mag(m_triangulation.n_active_cells());
@@ -3006,6 +3182,9 @@ void CFD_LifeX::output(const std::string &outputDir) {
     const double V = std::sqrt(u * u + v * v);
     const double a = std::sqrt(gamma_gas * std::max(p, 1.0e-12) / rho);
 
+    density(cell_idx) = rho;
+    vx(cell_idx) = u;
+    vy(cell_idx) = v;
     pressure(cell_idx) = p;
     velocity_mag(cell_idx) = V;
     mach_number(cell_idx) = V / std::max(a, 1.0e-12);
@@ -3013,6 +3192,9 @@ void CFD_LifeX::output(const std::string &outputDir) {
     ++cell_idx;
   }
 
+  data_out.add_data_vector(density, "density");
+  data_out.add_data_vector(vx, "vx");
+  data_out.add_data_vector(vy, "vy");
   data_out.add_data_vector(pressure, "pressure");
   data_out.add_data_vector(mach_number, "Mach");
   data_out.add_data_vector(velocity_mag, "velocity_magnitude");
