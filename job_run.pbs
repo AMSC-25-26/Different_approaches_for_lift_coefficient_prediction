@@ -11,6 +11,29 @@ WORK_DIR="$PBS_O_WORKDIR"
 SCRATCH_DIR="/scratch_local/${USER}/run_${PBS_JOBID}"
 LIVE_LOG="${WORK_DIR}/run_live_${PBS_JOBID}.log"
 OMP_THREADS="${OMP_THREADS:-28}"
+RUN_EXIT_CODE=0
+
+sync_and_cleanup() {
+  local ec=${RUN_EXIT_CODE}
+  set +e
+
+  echo "[run] Fine esecuzione (exit_code=${ec}). Sincronizzazione risultati in /work..." | tee -a "${LIVE_LOG}"
+  mkdir -p "${WORK_DIR}/output/${OUTPUT_SUBDIR}"
+  if [[ -d "output/${OUTPUT_SUBDIR}" ]]; then
+    rsync -av "output/${OUTPUT_SUBDIR}/" "${WORK_DIR}/output/${OUTPUT_SUBDIR}/" >> "${LIVE_LOG}" 2>&1
+  else
+    echo "[run] ATTENZIONE: cartella output/${OUTPUT_SUBDIR} non trovata." | tee -a "${LIVE_LOG}"
+  fi
+
+  cd /tmp || true
+  rm -rf "${SCRATCH_DIR}"
+
+  if [[ ${ec} -eq 0 ]]; then
+    echo "[run] Job completato con successo!" | tee -a "${LIVE_LOG}"
+  else
+    echo "[run] Job terminato con errore (exit_code=${ec}). Output parziale sincronizzato." | tee -a "${LIVE_LOG}"
+  fi
+}
 
 echo "[run] Inizio job. Puoi seguire la simulazione in diretta nel file: ${LIVE_LOG}" > "${LIVE_LOG}"
 
@@ -58,6 +81,7 @@ WALL_BOUNDARY_ID="${WALL_BOUNDARY_ID:-1}"
 FARFIELD_BOUNDARY_ID="${FARFIELD_BOUNDARY_ID:-2}"
 DEBUG_PROBES="${DEBUG_PROBES:-0}"
 CHECK_JACOBIAN="${CHECK_JACOBIAN:-0}"
+C_ART_FLOOR="${C_ART_FLOOR:-0.01}"
 ANALYTIC_VISCOUS_FALLBACK_FD="${ANALYTIC_VISCOUS_FALLBACK_FD:-1}"
 REMAINDER_FD_SCHEME="${REMAINDER_FD_SCHEME:-centered}"
 SEGREGATED_SOLVER="${SEGREGATED_SOLVER:-0}"
@@ -71,6 +95,8 @@ USE_NRBC="${USE_NRBC:-0}"
 NRBC_DAMP_COEFF="${NRBC_DAMP_COEFF:-1.0}"
 NRBC_ADAPTIVE_ENTROPY="${NRBC_ADAPTIVE_ENTROPY:-0}"
 USE_NRBC_KJ="${USE_NRBC_KJ:-0}"
+INFLOW_OUTFLOW_SPLIT="${INFLOW_OUTFLOW_SPLIT:-0}"
+FARFIELD_VX="${FARFIELD_VX:--1.0}"
 ADAPTIVE_SCALING="${ADAPTIVE_SCALING:-0}"
 ADAPTIVE_SCALING_RETRIES="${ADAPTIVE_SCALING_RETRIES:-2}"
 ADAPTIVE_SCALING_EPS="${ADAPTIVE_SCALING_EPS:-1e-10}"
@@ -80,6 +106,9 @@ echo "      ALPHA=${ALPHA}, RE=${REYNOLDS_TARGET}, MU=${MU_INF}" | tee -a "${LIV
 echo "      dt=${TIME_DT}, tend=${TIME_END}, tramp=${TIME_RAMP}" | tee -a "${LIVE_LOG}"
 echo "      PTC use=${USE_PTC}, tau0=${PTC_TAU0}, ser=${PTC_SER_EXP}" | tee -a "${LIVE_LOG}"
 echo "      NRBC use=${USE_NRBC}, damp=${NRBC_DAMP_COEFF}, adaptS=${NRBC_ADAPTIVE_ENTROPY}, kj=${USE_NRBC_KJ}" | tee -a "${LIVE_LOG}"
+echo "      c_art_floor=${C_ART_FLOOR}" | tee -a "${LIVE_LOG}"
+echo "      inflow_outflow_split=${INFLOW_OUTFLOW_SPLIT}" | tee -a "${LIVE_LOG}"
+echo "      farfield_vx=${FARFIELD_VX}" | tee -a "${LIVE_LOG}"
 echo "      adaptive_scaling=${ADAPTIVE_SCALING}, retries=${ADAPTIVE_SCALING_RETRIES}, eps=${ADAPTIVE_SCALING_EPS}" | tee -a "${LIVE_LOG}"
 echo "      threads=${OMP_THREADS}" | tee -a "${LIVE_LOG}"
 echo "      mesh=${MESH_FILE}" | tee -a "${LIVE_LOG}"
@@ -87,6 +116,8 @@ if [[ -n "${INITIAL_SOLUTION_FILE}" ]]; then
   echo "      initial_solution_file=${INITIAL_SOLUTION_FILE}" | tee -a "${LIVE_LOG}"
 fi
 echo "      output=output/${OUTPUT_SUBDIR}" | tee -a "${LIVE_LOG}"
+
+trap sync_and_cleanup EXIT
 
 CMD=(
   ./build/example_cfd
@@ -108,6 +139,7 @@ CMD=(
   "--farfield_boundary_id=${FARFIELD_BOUNDARY_ID}"
   "--debug_probes=${DEBUG_PROBES}"
   "--check_jacobian=${CHECK_JACOBIAN}"
+  "--c_art_floor=${C_ART_FLOOR}"
   "--analytic_viscous_fallback_fd=${ANALYTIC_VISCOUS_FALLBACK_FD}"
   "--remainder_fd_scheme=${REMAINDER_FD_SCHEME}"
   "--segregated_solver=${SEGREGATED_SOLVER}"
@@ -121,6 +153,8 @@ CMD=(
   "--nrbc_damp_coeff=${NRBC_DAMP_COEFF}"
   "--nrbc_adaptive_entropy=${NRBC_ADAPTIVE_ENTROPY}"
   "--use_nrbc_kj=${USE_NRBC_KJ}"
+  "--inflow_outflow_split=${INFLOW_OUTFLOW_SPLIT}"
+  "--farfield_vx=${FARFIELD_VX}"
   "--adaptive_scaling=${ADAPTIVE_SCALING}"
   "--adaptive_scaling_retries=${ADAPTIVE_SCALING_RETRIES}"
   "--adaptive_scaling_eps=${ADAPTIVE_SCALING_EPS}"
@@ -150,16 +184,9 @@ fi
 
 echo "[run] Esecuzione con OMP_NUM_THREADS=${OMP_THREADS}. Inizio calcolo..." | tee -a "${LIVE_LOG}"
 # Esecuzione in seriale del binario, con parallelismo tramite BLAS/OpenMP.
+set +e
 "${CMD[@]}" >> "${LIVE_LOG}" 2>&1
+RUN_EXIT_CODE=$?
+set -e
 
-echo "[run] Simulazione terminata. Sincronizzazione risultati in /work..." | tee -a "${LIVE_LOG}"
-mkdir -p "${WORK_DIR}/output/${OUTPUT_SUBDIR}"
-if [[ -d "output/${OUTPUT_SUBDIR}" ]]; then
-  rsync -av "output/${OUTPUT_SUBDIR}/" "${WORK_DIR}/output/${OUTPUT_SUBDIR}/" >> "${LIVE_LOG}" 2>&1
-else
-  echo "[run] ATTENZIONE: cartella output/${OUTPUT_SUBDIR} non trovata." | tee -a "${LIVE_LOG}"
-fi
-
-cd /tmp
-rm -rf "${SCRATCH_DIR}"
-echo "[run] Job completato con successo!" | tee -a "${LIVE_LOG}"
+exit ${RUN_EXIT_CODE}

@@ -256,6 +256,10 @@ void CFD_LifeX::assembleResidual() {
 
   m_collect_farfield_rhoe_probe =
       (m_debug_probes && m_current_newton_iteration == 0);
+  if (m_debug_probes && m_current_newton_iteration == 0) {
+    m_farfield_inflow_q_count = 0;
+    m_farfield_outflow_q_count = 0;
+  }
   if (m_collect_farfield_rhoe_probe) {
     m_farfield_rhoe_max_contrib = 0.0;
     m_farfield_rhoe_probe_p_int = 0.0;
@@ -306,6 +310,15 @@ void CFD_LifeX::assembleResidual() {
               << " lam=" << m_farfield_rhoe_probe_lam
               << " contrib=" << m_farfield_rhoe_max_contrib
               << std::endl;
+  }
+
+  if (m_debug_probes && m_current_newton_iteration == 0) {
+    const unsigned int total_q =
+        m_farfield_inflow_q_count + m_farfield_outflow_q_count;
+    std::cout << "[LifeX]   DIAG: Farfield q-points: inflow="
+              << m_farfield_inflow_q_count
+              << " outflow=" << m_farfield_outflow_q_count
+              << " total=" << total_q << std::endl;
   }
 }
 
@@ -383,7 +396,9 @@ void CFD_LifeX::assembleResidualOnCell(
     const double mu_t = rho * nu_tilde * f_v1;
     const double h_cell = cell->diameter();
     const double V_mag = std::sqrt(u*u + v*v);
-    const double mu_num = m_c_art_visc * rho * V_mag * h_cell;
+    const double c_sound = std::sqrt(std::max(gamma_gas * p / rho_safe, 1.0e-12));
+    const double u_ref = std::max(V_mag, m_c_art_floor * c_sound);
+    const double mu_num = m_c_art_visc * rho * u_ref * h_cell;
     const double mu_eff = m_mu_inf + mu_t + mu_num;
 
     const double tau_xx = mu_eff*(2.0*du_dx - (2.0/3.0)*div_u);
@@ -488,10 +503,24 @@ void CFD_LifeX::assembleResidualOnCell(
       }
     } else if (bid == m_farfield_boundary_id) { // Far-field
       for (unsigned int q = 0; q < n_fq; ++q) {
-        const double nx = fe_face_values.normal_vector(q)[0];
-        const double ny = fe_face_values.normal_vector(q)[1];
-        double ue = m_ramp_factor * m_u_inf;
-        double ve = m_ramp_factor * m_v_inf;
+        const auto n = fe_face_values.normal_vector(q);
+        const double nx = n[0];
+        const double ny = n[1];
+        if (m_debug_probes && m_current_time_step == 1 &&
+            m_current_newton_iteration == 0) {
+          const auto xq = fe_face_values.quadrature_point(q);
+          const double rx = xq[0] - 0.25;
+          const double ry = xq[1] - 0.0;
+          const double dot = nx * rx + ny * ry;
+          if (dot < 0.0) {
+            std::cout << "NORMAL BUG at farfield face: "
+                      << "x=" << xq[0] << " y=" << xq[1]
+                      << " nx=" << nx << " ny=" << ny
+                      << " dot=" << dot << std::endl;
+          }
+        }
+        double ue = (m_farfield_vx > 0.0) ? m_farfield_vx : (m_ramp_factor * m_u_inf);
+        double ve = (m_farfield_vx > 0.0) ? 0.0 : (m_ramp_factor * m_v_inf);
         if (m_use_nrbc_kj) {
           const auto xq = fe_face_values.quadrature_point(q);
           const double dx = xq[0] - 0.25;
@@ -509,12 +538,28 @@ void CFD_LifeX::assembleResidualOnCell(
         const double ui = fv[q](1)/ri, vi = fv[q](2)/ri;
         const double pi = std::max((gamma_gas-1.0)*(fv[q](3)-0.5*ri*(ui*ui+vi*vi)), 1.0e-6*m_p_inf);
         const double Vni = ui*nx + vi*ny;
+        const double Vn_avg = 0.5 * (Vni + Vne);
+        const bool is_inflow = (!m_inflow_outflow_split) || (Vn_avg < 0.0);
+        if (m_debug_probes && m_current_newton_iteration == 0) {
+          if (is_inflow) {
+            ++m_farfield_inflow_q_count;
+          } else {
+            ++m_farfield_outflow_q_count;
+          }
+        }
         const double Ui[4] = {fv[q](0), fv[q](1), fv[q](2), fv[q](3)};
         double H[4] = {0.0, 0.0, 0.0, 0.0};
         double lam = 0.0;
         double Vn_bc = Vni;
+        bool outflow_internal_flux = false;
 
-        if (m_use_nrbc) {
+        if (!is_inflow) {
+          outflow_internal_flux = true;
+          H[0] = Ui[0] * Vni;
+          H[1] = Ui[1] * Vni + pi * nx;
+          H[2] = Ui[2] * Vni + pi * ny;
+          H[3] = (Ui[3] + pi) * Vni;
+        } else if (m_use_nrbc) {
           const double p_e = m_p_inf;
           const double rho_e = m_rho_inf;
           const double c_e = std::sqrt(std::max(gamma_gas * p_e / rho_e, 1.0e-12));
@@ -590,7 +635,9 @@ void CFD_LifeX::assembleResidualOnCell(
         }
 
         double Hnt = 0.0;
-        if (m_use_nrbc) {
+        if (outflow_internal_flux) {
+          Hnt = fv[q](4) * Vni;
+        } else if (m_use_nrbc) {
           const double rhonu_i = std::max(fv[q](4), 0.0);
           const double rhonu_bc = (Vn_bc < 0.0) ? 0.0 : rhonu_i;
           Hnt = rhonu_bc * Vn_bc;
@@ -667,16 +714,19 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
     const double mu_t = rho * nu_tilde * f_v1;
     const double h_cell = cell->diameter();
     const double V_mag = std::sqrt(u * u + v * v);
-    const double mu_num = m_c_art_visc * rho * V_mag * h_cell;
+    const double p = std::max(
+        (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v)),
+        1.0e-6 * m_p_inf);
+    const double c_sound =
+      std::sqrt(std::max(gamma_gas * p / rho_safe, 1.0e-12));
+    const double u_ref = std::max(V_mag, m_c_art_floor * c_sound);
+    const double mu_num = m_c_art_visc * rho * u_ref * h_cell;
     const double mu_eff = m_mu_inf + mu_t + mu_num;
 
     const double tau_xx = mu_eff * (2.0 * du_dx - (2.0 / 3.0) * div_u);
     const double tau_yy = mu_eff * (2.0 * dv_dy - (2.0 / 3.0) * div_u);
     const double tau_xy = mu_eff * (du_dy + dv_dx);
 
-    const double p = std::max(
-        (gamma_gas - 1.0) * (rho_E - 0.5 * rho * (u * u + v * v)),
-        1.0e-6 * m_p_inf);
     const double R_air = c_p_air * (gamma_gas - 1.0) / gamma_gas;
     const double T = p / (rho_safe * R_air);
     const double dp_dx = (gamma_gas - 1.0) *
@@ -798,8 +848,10 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
       for (unsigned int q = 0; q < n_fq; ++q) {
         const double nx = fe_face_values.normal_vector(q)[0];
         const double ny = fe_face_values.normal_vector(q)[1];
-        const double ue = m_ramp_factor * m_u_inf;
-        const double ve = m_ramp_factor * m_v_inf;
+        const double ue =
+          (m_farfield_vx > 0.0) ? m_farfield_vx : (m_ramp_factor * m_u_inf);
+        const double ve =
+          (m_farfield_vx > 0.0) ? 0.0 : (m_ramp_factor * m_v_inf);
         const double Vne = ue * nx + ve * ny;
         const double ri = std::max(fv[q](0), 1.0e-12);
         const double ui = fv[q](1) / ri;
@@ -808,12 +860,19 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
             (gamma_gas - 1.0) * (fv[q](3) - 0.5 * ri * (ui * ui + vi * vi)),
             1.0e-6 * m_p_inf);
         const double Vni = ui * nx + vi * ny;
+        const double Vn_avg = 0.5 * (Vni + Vne);
+        const bool is_inflow = (!m_inflow_outflow_split) || (Vn_avg < 0.0);
         const double ai = std::sqrt(std::max(gamma_gas * pi / ri, 1.0e-12));
         const double lam = std::abs(Vni) + ai;
         const double nte = std::max(m_ramp_factor * m_nu_tilde_inf, 0.0);
         const double nti = std::max(fv[q](4) / ri, 0.0);
-        const double Hnt = 0.5 * (nti * Vni + nte * Vne) -
-                           0.5 * lam * (m_rho_inf * nte - ri * nti);
+        double Hnt = 0.0;
+        if (is_inflow) {
+          Hnt = 0.5 * (nti * Vni + nte * Vne) -
+                0.5 * lam * (m_rho_inf * nte - ri * nti);
+        } else {
+          Hnt = fv[q](4) * Vni;
+        }
         const double fjw = fe_face_values.JxW(q);
 
         for (unsigned int i = 0; i < dofs_per_cell; ++i) {
@@ -1354,24 +1413,50 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
 
             const auto n = fe_face_values.normal_vector(q);
             const double JxW = fe_face_values.JxW(q);
+            double ue =
+              (m_farfield_vx > 0.0) ? m_farfield_vx : (m_ramp_factor * m_u_inf);
+            double ve =
+              (m_farfield_vx > 0.0) ? 0.0 : (m_ramp_factor * m_v_inf);
+            if (m_use_nrbc_kj) {
+              const auto xq = fe_face_values.quadrature_point(q);
+              const double dx = xq[0] - 0.25;
+              const double dy = xq[1] - 0.0;
+              const double r2 = std::max(dx * dx + dy * dy, 1.0e-2);
+              const double gamma_lag = m_cl_prev * 0.5 * m_V_inf * m_c_ref;
+              const double kappa = gamma_lag / (2.0 * std::acos(-1.0));
+              ue += -kappa * dy / r2;
+              ve +=  kappa * dx / r2;
+            }
+            const double Vni = u * n[0] + v * n[1];
+            const double Vne = ue * n[0] + ve * n[1];
+            const double Vn_avg = 0.5 * (Vni + Vne);
+            const bool is_inflow = (!m_inflow_outflow_split) || (Vn_avg < 0.0);
 
             if (m_use_nrbc) {
-              double ue = m_ramp_factor * m_u_inf;
-              double ve = m_ramp_factor * m_v_inf;
-              if (m_use_nrbc_kj) {
-                const auto xq = fe_face_values.quadrature_point(q);
-                const double dx = xq[0] - 0.25;
-                const double dy = xq[1] - 0.0;
-                const double r2 = std::max(dx * dx + dy * dy, 1.0e-2);
-                const double gamma_lag = m_cl_prev * 0.5 * m_V_inf * m_c_ref;
-                const double kappa = gamma_lag / (2.0 * std::acos(-1.0));
-                ue += -kappa * dy / r2;
-                ve +=  kappa * dx / r2;
+              if (!is_inflow) {
+                for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+                  const unsigned int ci = m_fe.system_to_component_index(i).first;
+                  if (ci >= 4) {
+                    continue;
+                  }
+                  const double phi_i = fe_face_values.shape_value(i, q);
+
+                  for (unsigned int j = 0; j < dofs_per_cell; ++j) {
+                    const unsigned int cj = m_fe.system_to_component_index(j).first;
+                    if (cj >= 4) {
+                      continue;
+                    }
+                    const double phi_j = fe_face_values.shape_value(j, q);
+                    const double dH = n[0] * A[ci][cj] + n[1] * B[ci][cj];
+                    cell_matrix(i, j) += -phi_i * dH * phi_j * JxW;
+                  }
+                }
+                continue;
               }
+
               const double p_e = m_p_inf;
               const double rho_e = m_rho_inf;
               const double c_e = std::sqrt(std::max(gamma_gas * p_e / rho_e, 1.0e-12));
-              const double Vne = ue * n[0] + ve * n[1];
 
               const std::array<double, 4> U0{{face_v[q](0), face_v[q](1), face_v[q](2), face_v[q](3)}};
 
@@ -1464,7 +1549,6 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
               continue;
             }
 
-            const double Vni = u * n[0] + v * n[1];
             const double ai = std::sqrt(std::max(gamma_gas * p / rho, 1.0e-12));
             const double lam_base = std::abs(Vni) + ai;
             const double extra_damp = 2.0;
@@ -1487,9 +1571,13 @@ void CFD_LifeX::assembleAnalyticConvectiveJacobian() {
                   continue;
                 }
                 const double phi_j = fe_face_values.shape_value(j, q);
-                const double dH =
-                    0.5 * (n[0] * A[ci][cj] + n[1] * B[ci][cj]) +
-                    0.5 * lam * ((ci == cj) ? 1.0 : 0.0);
+                double dH = 0.0;
+                if (!is_inflow) {
+                  dH = n[0] * A[ci][cj] + n[1] * B[ci][cj];
+                } else {
+                  dH = 0.5 * (n[0] * A[ci][cj] + n[1] * B[ci][cj]) +
+                       0.5 * lam * ((ci == cj) ? 1.0 : 0.0);
+                }
                 cell_matrix(i, j) += -phi_i * dH * phi_j * JxW;
               }
             }
@@ -1932,6 +2020,11 @@ void CFD_LifeX::solve() {
                         check_jacobian_str == "YES");
   }
 
+  const std::string c_art_floor_str = getParameter("c_art_floor");
+  if (!c_art_floor_str.empty()) {
+    m_c_art_floor = std::max(0.0, std::stod(c_art_floor_str));
+  }
+
   const std::string segregated_solver_str = getParameter("segregated_solver");
   if (!segregated_solver_str.empty()) {
     m_segregated_solver = (segregated_solver_str == "1" ||
@@ -2003,6 +2096,24 @@ void CFD_LifeX::solve() {
                      use_nrbc_kj_str == "TRUE" || use_nrbc_kj_str == "on" ||
                      use_nrbc_kj_str == "ON" || use_nrbc_kj_str == "yes" ||
                      use_nrbc_kj_str == "YES");
+  }
+
+  const std::string inflow_outflow_split_str =
+      getParameter("inflow_outflow_split");
+  if (!inflow_outflow_split_str.empty()) {
+    m_inflow_outflow_split =
+        (inflow_outflow_split_str == "1" ||
+         inflow_outflow_split_str == "true" ||
+         inflow_outflow_split_str == "TRUE" ||
+         inflow_outflow_split_str == "on" ||
+         inflow_outflow_split_str == "ON" ||
+         inflow_outflow_split_str == "yes" ||
+         inflow_outflow_split_str == "YES");
+  }
+
+  const std::string farfield_vx_str = getParameter("farfield_vx");
+  if (!farfield_vx_str.empty()) {
+    m_farfield_vx = std::stod(farfield_vx_str);
   }
 
   const std::string adaptive_scaling_str = getParameter("adaptive_scaling");
@@ -2091,6 +2202,7 @@ void CFD_LifeX::solve() {
             << "        scaled_norm    = " << (m_use_scaled_norm ? "on" : "off") << std::endl
             << "        debug_probes   = " << (m_debug_probes ? "on" : "off") << std::endl
             << "        check_jacobian = " << (m_check_jacobian ? "on" : "off") << std::endl
+            << "        c_art_floor    = " << m_c_art_floor << std::endl
             << "        segregated     = " << (m_segregated_solver ? "on" : "off") << std::endl
             << "        use_ptc        = " << (m_use_ptc ? "on" : "off") << std::endl
             << "        ptc_tau0       = " << m_ptc_tau0 << std::endl
@@ -2100,6 +2212,9 @@ void CFD_LifeX::solve() {
             << "        nrbc_adapt_s   = "
             << (m_nrbc_adaptive_entropy ? "on" : "off") << std::endl
             << "        use_nrbc_kj    = " << (m_use_nrbc_kj ? "on" : "off") << std::endl
+            << "        inout_split    = "
+            << (m_inflow_outflow_split ? "on" : "off") << std::endl
+            << "        farfield_vx    = " << m_farfield_vx << std::endl
             << "        adaptive_scaling = "
             << (m_use_adaptive_scaling ? "on" : "off") << std::endl
             << "        adaptive_retries = " << m_adaptive_scaling_retries << std::endl

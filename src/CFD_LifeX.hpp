@@ -97,6 +97,7 @@ private:
 
   // Numerical stabilization
   double m_c_art_visc = 0.5;
+  double m_c_art_floor = 0.01;
   double m_c_supg_sa  = 1.0;
 
   // Numerical Jacobian
@@ -113,6 +114,8 @@ private:
   double m_nrbc_damp_coeff = 1.0;
   bool m_nrbc_adaptive_entropy = false;
   bool m_use_nrbc_kj = false;
+  bool m_inflow_outflow_split = false;
+  double m_farfield_vx = -1.0;
   double m_cl_prev = 0.0;
 
   // Debug
@@ -129,6 +132,8 @@ private:
   double m_farfield_rhoe_probe_Vn_int = 0.0;
   double m_farfield_rhoe_probe_lam = 0.0;
   dealii::Point<2> m_farfield_rhoe_probe_point;
+  unsigned int m_farfield_inflow_q_count = 0;
+  unsigned int m_farfield_outflow_q_count = 0;
 
   // Viscosity. Default ~ Re 1000 at ISA 5000m, c_ref=1.
   // Override at runtime via "mu_inf" or "reynolds_target".
