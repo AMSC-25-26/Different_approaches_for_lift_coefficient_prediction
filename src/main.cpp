@@ -90,7 +90,7 @@ int main(int argc, char *argv[])
                     << "                     [--export_newton_iters=0|1] [--export_newton_step_start=N] [--export_newton_step_end=N]\n"
                     << "                     [--c_art_floor=val] [--bp_coeff=val]\n"
                     << "                     [--analytic_viscous_fallback_fd=0|1] [--remainder_fd_scheme=forward|centered]\n"
-                    << "                     [--use_ptc=0|1] [--ptc_tau0=val] [--ptc_ser_exp=val]\n"
+                    << "                     [--use_ptc=0|1] [--ptc_tau0=val] [--ptc_ser_exp=val] [--ptc_tau_E_factor=val]\n"
                     << "                     [--use_nrbc=0|1] [--nrbc_damp_coeff=val] [--nrbc_adaptive_entropy=0|1] [--use_nrbc_kj=0|1]\n"
                     << "                     [--inflow_outflow_split=0|1]\n"
                     << "                     [--farfield_vx=val]\n"
@@ -155,10 +155,12 @@ int main(int argc, char *argv[])
         setParamFromCli("analytic_viscous_fallback_fd", "1");
         setParamFromCli("remainder_fd_scheme", "centered");
         setParamFromCli("segregated_solver", "0");
+        setParamFromCli("newton_advance_on_fail", "0");
         setParamFromCli("nu_tilde_inf", "");
         setParamFromCli("use_ptc", "0");
         setParamFromCli("ptc_tau0", "-1.0");
         setParamFromCli("ptc_ser_exp", "1.0");
+        setParamFromCli("ptc_tau_E_factor", "1.0");
         setParamFromCli("use_nrbc", "0");
         setParamFromCli("nrbc_damp_coeff", "1.0");
         setParamFromCli("nrbc_adaptive_entropy", "0");

@@ -463,32 +463,43 @@ void CFD_LifeX::assembleResidualOnCell(
   }
 
   // Brezzi-Pitkaranta pressure stabilization (continuity component only).
-  if (m_bp_coeff > 0.0) {
-    const double h_cell = cell->diameter();
-    const double c_sound_ref = std::sqrt(1.4 * m_p_inf / m_rho_inf);
-    const double tau_bp = m_bp_coeff * h_cell / c_sound_ref;
-    const double gm1 = gamma_gas - 1.0;
+  {
+    bool near_farfield = false;
+    for (unsigned int f = 0; f < cell->n_faces(); ++f) {
+      if (cell->face(f)->at_boundary() &&
+          cell->face(f)->boundary_id() == m_farfield_boundary_id) {
+        near_farfield = true;
+        break;
+      }
+    }
 
-    for (unsigned int q = 0; q < n_q_points; ++q) {
-      const double rho_q = std::max(sol_v[q](0), 1.0e-12);
-      const double u_q = sol_v[q](1) / rho_q;
-      const double v_q = sol_v[q](2) / rho_q;
+    if (!near_farfield && m_bp_coeff > 0.0) {
+      const double h_cell = cell->diameter();
+      const double c_sound_ref = std::sqrt(1.4 * m_p_inf / m_rho_inf);
+      const double tau_bp = m_bp_coeff * h_cell / c_sound_ref;
+      const double gm1 = gamma_gas - 1.0;
 
-      const double dp_drho = -0.5 * gm1 * (u_q * u_q + v_q * v_q);
-      const double dp_drhou = -gm1 * u_q;
-      const double dp_drhov = -gm1 * v_q;
-      const double dp_drhoE = gm1;
+      for (unsigned int q = 0; q < n_q_points; ++q) {
+        const double rho_q = std::max(sol_v[q](0), 1.0e-12);
+        const double u_q = sol_v[q](1) / rho_q;
+        const double v_q = sol_v[q](2) / rho_q;
 
-      const dealii::Tensor<1, 2> grad_p =
-          dp_drho * sol_g[q][0] + dp_drhou * sol_g[q][1] +
-          dp_drhov * sol_g[q][2] + dp_drhoE * sol_g[q][3];
+        const double dp_drho = -0.5 * gm1 * (u_q * u_q + v_q * v_q);
+        const double dp_drhou = -gm1 * u_q;
+        const double dp_drhov = -gm1 * v_q;
+        const double dp_drhoE = gm1;
 
-      const double JxW = fe_values.JxW(q);
-      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-        if (m_fe.system_to_component_index(i).first != 0) {
-          continue;
+        const dealii::Tensor<1, 2> grad_p =
+            dp_drho * sol_g[q][0] + dp_drhou * sol_g[q][1] +
+            dp_drhov * sol_g[q][2] + dp_drhoE * sol_g[q][3];
+
+        const double JxW = fe_values.JxW(q);
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          if (m_fe.system_to_component_index(i).first != 0) {
+            continue;
+          }
+          cell_rhs(i) += tau_bp * (grad_p * fe_values.shape_grad(i, q)) * JxW;
         }
-        cell_rhs(i) += tau_bp * (grad_p * fe_values.shape_grad(i, q)) * JxW;
       }
     }
   }
@@ -829,32 +840,43 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
   }
 
   // Brezzi-Pitkaranta pressure stabilization (continuity component only).
-  if (m_bp_coeff > 0.0) {
-    const double h_cell = cell->diameter();
-    const double c_sound_ref = std::sqrt(1.4 * m_p_inf / m_rho_inf);
-    const double tau_bp = m_bp_coeff * h_cell / c_sound_ref;
-    const double gm1 = gamma_gas - 1.0;
+  {
+    bool near_farfield = false;
+    for (unsigned int f = 0; f < cell->n_faces(); ++f) {
+      if (cell->face(f)->at_boundary() &&
+          cell->face(f)->boundary_id() == m_farfield_boundary_id) {
+        near_farfield = true;
+        break;
+      }
+    }
 
-    for (unsigned int q = 0; q < n_q_points; ++q) {
-      const double rho_q = std::max(sol_v[q](0), 1.0e-12);
-      const double u_q = sol_v[q](1) / rho_q;
-      const double v_q = sol_v[q](2) / rho_q;
+    if (!near_farfield && m_bp_coeff > 0.0) {
+      const double h_cell = cell->diameter();
+      const double c_sound_ref = std::sqrt(1.4 * m_p_inf / m_rho_inf);
+      const double tau_bp = m_bp_coeff * h_cell / c_sound_ref;
+      const double gm1 = gamma_gas - 1.0;
 
-      const double dp_drho = -0.5 * gm1 * (u_q * u_q + v_q * v_q);
-      const double dp_drhou = -gm1 * u_q;
-      const double dp_drhov = -gm1 * v_q;
-      const double dp_drhoE = gm1;
+      for (unsigned int q = 0; q < n_q_points; ++q) {
+        const double rho_q = std::max(sol_v[q](0), 1.0e-12);
+        const double u_q = sol_v[q](1) / rho_q;
+        const double v_q = sol_v[q](2) / rho_q;
 
-      const dealii::Tensor<1, 2> grad_p =
-          dp_drho * sol_g[q][0] + dp_drhou * sol_g[q][1] +
-          dp_drhov * sol_g[q][2] + dp_drhoE * sol_g[q][3];
+        const double dp_drho = -0.5 * gm1 * (u_q * u_q + v_q * v_q);
+        const double dp_drhou = -gm1 * u_q;
+        const double dp_drhov = -gm1 * v_q;
+        const double dp_drhoE = gm1;
 
-      const double JxW = fe_values.JxW(q);
-      for (unsigned int i = 0; i < dofs_per_cell; ++i) {
-        if (m_fe.system_to_component_index(i).first != 0) {
-          continue;
+        const dealii::Tensor<1, 2> grad_p =
+            dp_drho * sol_g[q][0] + dp_drhou * sol_g[q][1] +
+            dp_drhov * sol_g[q][2] + dp_drhoE * sol_g[q][3];
+
+        const double JxW = fe_values.JxW(q);
+        for (unsigned int i = 0; i < dofs_per_cell; ++i) {
+          if (m_fe.system_to_component_index(i).first != 0) {
+            continue;
+          }
+          cell_rhs(i) += tau_bp * (grad_p * fe_values.shape_grad(i, q)) * JxW;
         }
-        cell_rhs(i) += tau_bp * (grad_p * fe_values.shape_grad(i, q)) * JxW;
       }
     }
   }
@@ -1988,12 +2010,13 @@ void CFD_LifeX::runJacobianConsistencyCheck() {
 
 void CFD_LifeX::initializeVariableScaling() {
   const double V = std::sqrt(m_u_inf * m_u_inf + m_v_inf * m_v_inf);
+  const double nu_lam = (m_rho_inf > 0.0) ? (m_mu_inf / m_rho_inf) : 1.0;
   const double ref[5] = {
       m_rho_inf,                                                // ~0.74
       m_rho_inf * std::max(V, 1.0),                             // ~83
       m_rho_inf * std::max(V, 1.0),                             // ~83
       m_rho_inf * std::max(std::abs(m_E_inf), 1.0),             // ~140,000
-      std::max(m_rho_inf * m_nu_tilde_inf, 1.0e-3)              // ~0.12
+      std::max(m_rho_inf * std::max(m_nu_tilde_inf, nu_lam), 1.0e-3)
   };
   for (int c = 0; c < 5; ++c)
     m_var_scale_nominal[c] = 1.0 / ref[c];
@@ -2131,6 +2154,8 @@ void CFD_LifeX::solve() {
                            segregated_solver_str == "YES");
   }
 
+  m_newton_advance_on_fail = (getParameter("newton_advance_on_fail") == "1");
+
   const std::string unsteady_mode_str = getParameter("unsteady_mode");
   if (!unsteady_mode_str.empty()) {
     const std::string normalized = unsteady_mode_str;
@@ -2158,6 +2183,11 @@ void CFD_LifeX::solve() {
 
   const std::string ptc_ser_exp_str = getParameter("ptc_ser_exp");
   if (!ptc_ser_exp_str.empty()) m_ptc_ser_exp = std::stod(ptc_ser_exp_str);
+
+  const std::string ptc_tau_E_factor_str = getParameter("ptc_tau_E_factor");
+  if (!ptc_tau_E_factor_str.empty()) {
+    m_ptc_tau_E_factor = std::max(1.0, std::stod(ptc_tau_E_factor_str));
+  }
 
   const std::string use_nrbc_str = getParameter("use_nrbc");
   if (!use_nrbc_str.empty()) {
@@ -2306,6 +2336,7 @@ void CFD_LifeX::solve() {
             << "        use_ptc        = " << (m_use_ptc ? "on" : "off") << std::endl
             << "        ptc_tau0       = " << m_ptc_tau0 << std::endl
             << "        ptc_ser_exp    = " << m_ptc_ser_exp << std::endl
+            << "        ptc_tau_E_factor = " << m_ptc_tau_E_factor << std::endl
             << "        use_nrbc       = " << (m_use_nrbc ? "on" : "off") << std::endl
             << "        nrbc_damp_coeff= " << m_nrbc_damp_coeff << std::endl
             << "        nrbc_adapt_s   = "
@@ -2335,6 +2366,23 @@ void CFD_LifeX::solve() {
             step <= m_export_newton_step_end);
   };
 
+  struct VelocityPostprocessor : public dealii::DataPostprocessorVector<2> {
+    VelocityPostprocessor()
+        : dealii::DataPostprocessorVector<2>("velocity",
+                                             dealii::update_values) {}
+
+    void evaluate_vector_field(
+        const dealii::DataPostprocessorInputs::Vector<2> &inputs,
+        std::vector<dealii::Vector<double>> &computed_quantities)
+        const override {
+      for (unsigned int q = 0; q < inputs.solution_values.size(); ++q) {
+        const double rho = std::max(inputs.solution_values[q][0], 1.0e-12);
+        computed_quantities[q][0] = inputs.solution_values[q][1] / rho;
+        computed_quantities[q][1] = inputs.solution_values[q][2] / rho;
+      }
+    }
+  };
+
   auto write_state_vtu = [&](const std::string &vtu_path) {
     dealii::DataOut<2> data_out;
     data_out.attach_dof_handler(m_dof_handler);
@@ -2347,6 +2395,8 @@ void CFD_LifeX::solve() {
 
     data_out.add_data_vector(m_solution, solution_names,
                              dealii::DataOut<2>::type_dof_data, interpretation);
+    VelocityPostprocessor vel_post;
+    data_out.add_data_vector(m_solution, vel_post);
 
     dealii::Vector<double> density_v(m_triangulation.n_active_cells());
     dealii::Vector<double> vx_v(m_triangulation.n_active_cells());
@@ -2437,6 +2487,53 @@ void CFD_LifeX::solve() {
   if (!m_var_scale_initialized)
     initializeVariableScaling();
 
+  if (m_debug_probes) {
+    const unsigned int watch_dofs[] = {1704u, 11048u, 11045u, 1700u};
+    std::vector<dealii::types::global_dof_index> local_dofs_id(m_fe.dofs_per_cell);
+    for (const unsigned int dw : watch_dofs) {
+      if (dw >= m_dof_handler.n_dofs()) {
+        std::cout << "[LifeX]   DIAG: DOF " << dw << " out of range (n_dofs="
+                  << m_dof_handler.n_dofs() << ")" << std::endl;
+        continue;
+      }
+      const unsigned int comp = m_dof_block_comp[dw];
+      bool found = false;
+      bool near_wall = false;
+      bool near_farfield = false;
+      dealii::Point<2> dof_point;
+
+      for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+        cell->get_dof_indices(local_dofs_id);
+        for (unsigned int i = 0; i < local_dofs_id.size(); ++i) {
+          if (local_dofs_id[i] != dw) continue;
+          const unsigned int loc_v = m_fe.system_to_component_index(i).second;
+          if (loc_v < dealii::GeometryInfo<2>::vertices_per_cell)
+            dof_point = cell->vertex(loc_v);
+          for (unsigned int f = 0; f < cell->n_faces(); ++f) {
+            if (!cell->face(f)->at_boundary()) continue;
+            const auto bid = cell->face(f)->boundary_id();
+            if (bid == m_wall_boundary_id)     near_wall = true;
+            if (bid == m_farfield_boundary_id) near_farfield = true;
+          }
+          found = true;
+          break;
+        }
+        if (found) break;
+      }
+
+      if (found) {
+        std::cout << "[LifeX]   DIAG: DOF " << dw
+                  << " comp=" << comp
+                  << " coords=(" << dof_point[0] << ", " << dof_point[1] << ")"
+                  << " near_wall=" << (near_wall ? "SI" : "NO")
+                  << " near_farfield=" << (near_farfield ? "SI" : "NO")
+                  << std::endl;
+      } else {
+        std::cout << "[LifeX]   DIAG: DOF " << dw << " not found in active cells" << std::endl;
+      }
+    }
+  }
+
   double ptc_tau = (m_ptc_tau0 > 0.0) ? m_ptc_tau0 : m_dt;
 
   for (unsigned int time_step = 1; time_step <= n_steps; ++time_step) {
@@ -2472,10 +2569,39 @@ void CFD_LifeX::solve() {
       assembleResidual();
       m_assembled = true;
 
+      // Per-component residual norm at the start of each time step (before Newton)
+      if (m_debug_probes && time_step >= 100) {
+        std::vector<double> comp_res_l2(5, 0.0);
+        std::vector<dealii::types::global_dof_index> local_dof_indices_rc(m_fe.dofs_per_cell);
+        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+          cell->get_dof_indices(local_dof_indices_rc);
+          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+            const unsigned int comp = m_fe.system_to_component_index(i).first;
+            const double val = m_system_rhs(local_dof_indices_rc[i]);
+            comp_res_l2[comp] += val * val;
+          }
+        }
+        static const char *cn_rc[5] = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
+        std::cout << "[LifeX]   DIAG: R_comp step=" << time_step;
+        for (int c = 0; c < 5; ++c)
+          std::cout << " " << cn_rc[c] << "=" << std::sqrt(comp_res_l2[c]);
+        std::cout << std::endl;
+      }
+
       force_time_step_retry = false;
       bool jacobian_checked_this_step = false;
       bool ptc_residual_history_valid = false;
       double ptc_prev_residual = 0.0;
+      bool have_failure_snapshot = false;
+      double fail_pre_max_abs = 0.0;
+      unsigned int fail_pre_max_row = 0;
+      unsigned int fail_pre_max_col = 0;
+      double fail_post_max_abs = 0.0;
+      unsigned int fail_post_max_row = 0;
+      unsigned int fail_post_max_col = 0;
+      std::vector<std::pair<double, unsigned int>> fail_pre_row1704_top3;
+      std::vector<std::pair<double, unsigned int>> fail_post_row1704_top3;
+      std::vector<std::pair<double, unsigned int>> fail_pre_row11048_top3;
 
       if (m_use_ptc) {
         // Reset PTC tau at the start of each (re)attempt of the time step.
@@ -2530,6 +2656,64 @@ void CFD_LifeX::solve() {
       // 1. Assemble Jacobian J = ∂R/∂U (includes M/Δt term)
       assembleLinearized();
 
+      if (m_debug_probes && time_step >= 110) {
+        const unsigned int watched_dofs[] = {1704u, 6314u};
+        for (const unsigned int dw : watched_dofs) {
+          if (dw < m_system_matrix.m()) {
+            const double diag_val = m_system_matrix.diag_element(dw);
+            std::cout << "[LifeX]   DIAG: J_diag[" << dw << "]"
+                      << " step=" << time_step
+                      << " newton=" << (iteration + 1)
+                      << " val=" << diag_val
+                      << std::endl;
+          }
+        }
+      }
+
+      const bool capture_failure_snapshot =
+          (m_debug_probes && time_step >= 110 &&
+           (iteration + 1) == m_max_newton_iterations);
+
+      if (capture_failure_snapshot) {
+        for (unsigned int row = 0; row < m_system_matrix.m(); ++row) {
+          for (dealii::SparseMatrix<double>::const_iterator it = m_system_matrix.begin(row);
+               it != m_system_matrix.end(row); ++it) {
+            const double av = std::abs(it->value());
+            if (av > fail_pre_max_abs) {
+              fail_pre_max_abs = av;
+              fail_pre_max_row = it->row();
+              fail_pre_max_col = it->column();
+            }
+          }
+        }
+
+        if (1704u < m_system_matrix.m()) {
+          std::vector<std::pair<double, unsigned int>> row_entries;
+          for (dealii::SparseMatrix<double>::const_iterator it = m_system_matrix.begin(1704u);
+               it != m_system_matrix.end(1704u); ++it) {
+            row_entries.emplace_back(std::abs(it->value()), it->column());
+          }
+          std::sort(row_entries.begin(), row_entries.end(),
+                    [](const auto &a, const auto &b) { return a.first > b.first; });
+          for (unsigned int k = 0; k < std::min<unsigned int>(3, row_entries.size()); ++k) {
+            fail_pre_row1704_top3.push_back(row_entries[k]);
+          }
+        }
+
+        if (11048u < m_system_matrix.m()) {
+          std::vector<std::pair<double, unsigned int>> row_entries;
+          for (dealii::SparseMatrix<double>::const_iterator it = m_system_matrix.begin(11048u);
+               it != m_system_matrix.end(11048u); ++it) {
+            row_entries.emplace_back(std::abs(it->value()), it->column());
+          }
+          std::sort(row_entries.begin(), row_entries.end(),
+                    [](const auto &a, const auto &b) { return a.first > b.first; });
+          for (unsigned int k = 0; k < std::min<unsigned int>(3, row_entries.size()); ++k) {
+            fail_pre_row11048_top3.push_back(row_entries[k]);
+          }
+        }
+      }
+
       if (m_check_jacobian && !jacobian_checked_this_step && iteration == 0) {
         runJacobianConsistencyCheck();
         jacobian_checked_this_step = true;
@@ -2579,18 +2763,52 @@ void CFD_LifeX::solve() {
       }
 
       if (m_use_ptc) {
-        const double inv_tau = 1.0 / std::max(ptc_tau, 1.0e-30);
+        const double base_tau = std::max(ptc_tau, 1.0e-30);
         for (unsigned int i = 0; i < m_system_matrix.m(); ++i) {
           const double mii = (m_mass_diag.size() == m_system_matrix.m()) ? m_mass_diag(i) : 1.0;
-          m_system_matrix.add(i, i, mii * inv_tau);
+          const double tau_eff = (m_dof_block_comp[i] == 3)
+                                     ? base_tau / std::max(m_ptc_tau_E_factor, 1.0)
+                                     : base_tau;
+          m_system_matrix.add(i, i, mii / tau_eff);
         }
         if (m_debug_probes || iteration < 2) {
-          std::cout << "[LifeX]   PTC: tau = " << ptc_tau << std::endl;
+          std::cout << "[LifeX]   PTC: tau = " << ptc_tau
+                    << " (rhoE factor = " << m_ptc_tau_E_factor << ")"
+                    << std::endl;
         }
       }
 
       // 2. Apply symmetric variable scaling D·J·D, then solve (D·J·D)·z = -(D·R)
       applySymmetricScaling();
+
+      if (capture_failure_snapshot) {
+        for (unsigned int row = 0; row < m_system_matrix.m(); ++row) {
+          for (dealii::SparseMatrix<double>::const_iterator it = m_system_matrix.begin(row);
+               it != m_system_matrix.end(row); ++it) {
+            const double av = std::abs(it->value());
+            if (av > fail_post_max_abs) {
+              fail_post_max_abs = av;
+              fail_post_max_row = it->row();
+              fail_post_max_col = it->column();
+            }
+          }
+        }
+
+        if (1704u < m_system_matrix.m()) {
+          std::vector<std::pair<double, unsigned int>> row_entries;
+          for (dealii::SparseMatrix<double>::const_iterator it = m_system_matrix.begin(1704u);
+               it != m_system_matrix.end(1704u); ++it) {
+            row_entries.emplace_back(std::abs(it->value()), it->column());
+          }
+          std::sort(row_entries.begin(), row_entries.end(),
+                    [](const auto &a, const auto &b) { return a.first > b.first; });
+          for (unsigned int k = 0; k < std::min<unsigned int>(3, row_entries.size()); ++k) {
+            fail_post_row1704_top3.push_back(row_entries[k]);
+          }
+        }
+
+        have_failure_snapshot = true;
+      }
 
       m_newton_update = m_system_rhs;
       m_newton_update *= -1.0;
@@ -2986,6 +3204,45 @@ void CFD_LifeX::solve() {
           std::cerr << "[LifeX]     first non-finite entry at ("
                     << first_bad_row << ", " << first_bad_col << ")" << std::endl;
         }
+
+        if (have_failure_snapshot) {
+          std::cerr << "[LifeX]   DIAG: Jacobian pre-scaling max|J_ij| = "
+                    << fail_pre_max_abs << " at (" << fail_pre_max_row
+                    << ", " << fail_pre_max_col << ")" << std::endl;
+          std::cerr << "[LifeX]   DIAG: Jacobian post-scaling max|J_ij| = "
+                    << fail_post_max_abs << " at (" << fail_post_max_row
+                    << ", " << fail_post_max_col << ")" << std::endl;
+
+          std::cerr << "[LifeX]   DIAG: Top-3 unscaled entries in row 1704:" << std::endl;
+          for (unsigned int k = 0; k < fail_pre_row1704_top3.size(); ++k) {
+            const unsigned int col = fail_pre_row1704_top3[k].second;
+            const unsigned int comp = (col < m_dof_block_comp.size()) ? m_dof_block_comp[col] : 999u;
+            std::cerr << "[LifeX]     " << (k + 1)
+                      << ": col=" << col
+                      << " unscaled=" << fail_pre_row1704_top3[k].first
+                      << " comp=" << comp << std::endl;
+          }
+
+          std::cerr << "[LifeX]   DIAG: Top-3 scaled entries in row 1704:" << std::endl;
+          for (unsigned int k = 0; k < fail_post_row1704_top3.size(); ++k) {
+            const unsigned int col = fail_post_row1704_top3[k].second;
+            const unsigned int comp = (col < m_dof_block_comp.size()) ? m_dof_block_comp[col] : 999u;
+            std::cerr << "[LifeX]     " << (k + 1)
+                      << ": col=" << col
+                      << " scaled=" << fail_post_row1704_top3[k].first
+                      << " comp=" << comp << std::endl;
+          }
+
+          std::cerr << "[LifeX]   DIAG: Top-3 unscaled entries in row 11048:" << std::endl;
+          for (unsigned int k = 0; k < fail_pre_row11048_top3.size(); ++k) {
+            const unsigned int col = fail_pre_row11048_top3[k].second;
+            const unsigned int comp = (col < m_dof_block_comp.size()) ? m_dof_block_comp[col] : 999u;
+            std::cerr << "[LifeX]     " << (k + 1)
+                      << ": col=" << col
+                      << " unscaled=" << fail_pre_row11048_top3[k].first
+                      << " comp=" << comp << std::endl;
+          }
+        }
       }
 
       std::cerr << "\n[LifeX] ╔══════════════════════════════════════════════════════╗" << std::endl;
@@ -3017,16 +3274,25 @@ void CFD_LifeX::solve() {
                     << "  Linf = " << comp_linf[c] << std::endl;
       }
 
-      std::cerr << "[LifeX] ║  Policy: abort run on non-converged step." << std::endl;
-      std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
-
-      if (force_time_step_retry) {
-        m_solution = m_solution_old;
+      if (m_newton_advance_on_fail) {
+        std::cerr << "[LifeX] ║  Policy: advance-with-warning (best-omega solution used)." << std::endl;
+        std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
+        // Use whatever solution the line search left (best_omega fallback or rollback).
+        // Re-assemble residual so the next time step starts from a consistent state.
         assembleResidual();
-      }
+        time_step_converged = false;
+      } else {
+        std::cerr << "[LifeX] ║  Policy: abort run on non-converged step." << std::endl;
+        std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
 
-      throw std::runtime_error(
-          "[LifeX] Newton failed to converge: aborting run as requested (no advance-with-warning).");
+        if (force_time_step_retry) {
+          m_solution = m_solution_old;
+          assembleResidual();
+        }
+
+        throw std::runtime_error(
+            "[LifeX] Newton failed to converge: aborting run as requested (no advance-with-warning).");
+      }
     }
 
       // Converged: leave adaptive retry loop and finalize this time step.

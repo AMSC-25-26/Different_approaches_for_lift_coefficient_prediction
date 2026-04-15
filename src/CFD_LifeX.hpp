@@ -109,6 +109,7 @@ private:
   bool m_use_ptc = false;
   double m_ptc_tau0 = -1.0;
   double m_ptc_ser_exp = 1.0;
+  double m_ptc_tau_E_factor = 1.0;
 
   // Farfield boundary condition selector
   bool m_use_nrbc = false;
@@ -150,6 +151,7 @@ private:
   // Unsteady time-stepping
   bool m_unsteady_mode = false;
   bool m_segregated_solver = false;
+  bool m_newton_advance_on_fail = false;
   std::vector<unsigned int> m_dof_block; // 0 for NS, 1 for SA
   double m_dt = 0.001;
   double m_t_ramp = 40.0;
