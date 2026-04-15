@@ -8,3 +8,6 @@ build_live_*.log
 run_live_*.log
 output/
 Agent/
+!Agent/
+!Agent/PLANS/
+!Agent/PLANS/current_plan.md
