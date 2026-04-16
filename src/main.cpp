@@ -91,7 +91,7 @@ int main(int argc, char *argv[])
                     << "                     [--export_newton_iters=0|1] [--export_newton_step_start=N] [--export_newton_step_end=N]\n"
                     << "                     [--c_art_floor=val] [--bp_coeff=val]\n"
                     << "                     [--analytic_viscous_fallback_fd=0|1] [--remainder_fd_scheme=forward|centered]\n"
-                    << "                     [--use_ptc=0|1] [--ptc_tau0=val] [--ptc_ser_exp=val] [--ptc_tau_E_factor=val]\n"
+                    << "                     [--use_ptc=0|1] [--ptc_tau0=val] [--ptc_ser_exp=val] [--ptc_tau_E_factor=val>=1.0]\n"
                     << "                     [--use_nrbc=0|1] [--nrbc_damp_coeff=val] [--nrbc_adaptive_entropy=0|1] [--use_nrbc_kj=0|1]\n"
                     << "                     [--inflow_outflow_split=0|1]\n"
                     << "                     [--farfield_vx=val]\n"

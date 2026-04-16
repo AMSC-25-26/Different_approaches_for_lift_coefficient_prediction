@@ -169,8 +169,12 @@ void CFD_LifeX::assemble() {
                 << initial_solution_file
                 << "  (L2 norm = " << m_solution.l2_norm() << ")" << std::endl;
     } else {
+      // In steady mode, always start from freestream — quiescent state is too
+      // far from the asymptotic regime and Newton cannot bridge that gap in
+      // one step.
       const bool init_freestream_velocity =
-          isEnabled(getParameter("init_freestream_velocity"), false);
+          isEnabled(getParameter("init_freestream_velocity"), false) ||
+          isEnabled(getParameter("steady"), false);
       if (init_freestream_velocity) {
         initializeSolutionToFreestream();
       } else {
