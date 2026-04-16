@@ -83,6 +83,7 @@ int main(int argc, char *argv[])
                     << "Usage: ./example_cfd [--alpha=deg] [--reynolds_target=Re] [--mu_inf=Pa_s]\n"
                     << "                     [--mach=M] [--rho_inf=kg_m3] [--p_inf=Pa] [--c_ref=m]\n"
                     << "                     [--time_dt=s] [--time_end=s] [--time_ramp=s]\n"
+                    << "                     [--init_freestream_velocity=0|1]\n"
                     << "                     [--initial_solution_file=path]\n"
                     << "                     [--output_freq=N] [--output_dir=path] [--force_csv=name]\n"
                     << "                     [--newton_max_iter=N] [--newton_tol=val] [--newton_abs_tol=val] [--fd_eps=val] [--fd_scheme=forward|centered|analytic|analytic_ad]\n"
@@ -161,6 +162,9 @@ int main(int argc, char *argv[])
         setParamFromCli("ptc_tau0", "-1.0");
         setParamFromCli("ptc_ser_exp", "1.0");
         setParamFromCli("ptc_tau_E_factor", "1.0");
+        setParamFromCli("ptc_adaptive", "0");
+        setParamFromCli("ptc_component_scale", "0");
+        setParamFromCli("ptc_tau_min", "1e-8");
         setParamFromCli("use_nrbc", "0");
         setParamFromCli("nrbc_damp_coeff", "1.0");
         setParamFromCli("nrbc_adaptive_entropy", "0");
@@ -179,6 +183,7 @@ int main(int argc, char *argv[])
         setParamFromCli("output_freq", "10");
         setParamFromCli("force_csv", "aero_coefficients.csv");
         setParamFromCli("output_dir", "output/lifex");
+        setParamFromCli("init_freestream_velocity", "0");
         setParamFromCli("initial_solution_file", "");
 
         if (rank == 0)
@@ -190,6 +195,8 @@ int main(int argc, char *argv[])
                       << "        time_dt         = " << lifexSolver.getParameter("time_dt") << std::endl
                       << "        time_end        = " << lifexSolver.getParameter("time_end") << std::endl
                       << "        time_ramp       = " << lifexSolver.getParameter("time_ramp") << std::endl
+                      << "        init_freestream_velocity = "
+                      << lifexSolver.getParameter("init_freestream_velocity") << std::endl
                       << "        initial_solution_file = "
                       << lifexSolver.getParameter("initial_solution_file") << std::endl
                       << "        output_dir      = " << lifexSolver.getParameter("output_dir") << std::endl;

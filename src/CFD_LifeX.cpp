@@ -20,6 +20,15 @@ namespace {
 constexpr double gamma_gas = 1.4; // ratio of specific heats (air)
 constexpr double c_p_air = 1004.5; // specific heat at constant pressure [J/(kg·K)]
 
+bool isEnabled(const std::string &value, const bool default_if_empty = false) {
+  if (value.empty()) {
+    return default_if_empty;
+  }
+  return value == "1" || value == "true" || value == "TRUE" ||
+         value == "on" || value == "ON" || value == "yes" ||
+         value == "YES";
+}
+
 // Spalart-Allmaras model constants (SA-neg)
 constexpr double c_b1 = 0.1355;
 constexpr double c_b2 = 0.622;
@@ -160,7 +169,13 @@ void CFD_LifeX::assemble() {
                 << initial_solution_file
                 << "  (L2 norm = " << m_solution.l2_norm() << ")" << std::endl;
     } else {
-      initializeSolutionToFreestream();
+      const bool init_freestream_velocity =
+          isEnabled(getParameter("init_freestream_velocity"), false);
+      if (init_freestream_velocity) {
+        initializeSolutionToFreestream();
+      } else {
+        initializeSolutionToZero();
+      }
     }
 
     // Option B (alternative): enforce rho*nu_tilde = 0 on wall SA DoFs at init.
@@ -216,18 +231,15 @@ void CFD_LifeX::assemble() {
 }
 
 void CFD_LifeX::initializeSolutionToFreestream() {
-  std::cout << "[LifeX] Initializing solution to zero-velocity state "
-               "(ramp start)..." << std::endl;
+  std::cout << "[LifeX] Initializing solution to freestream state "
+               "(u_inf, v_inf)..." << std::endl;
 
-  // Initialize at rest: zero velocity, freestream thermodynamic pressure/density.
-  // The ramp in solve() will smoothly bring the far-field BC from 0 to V_inf.
-  // rhoE_0 = p_inf / (gamma-1)  (pure thermal energy, no kinetic term)
-  const double rhoE_zero = m_p_inf / (gamma_gas - 1.0);
+  // True freestream initialization: include momentum and total energy.
   const double U_inf[5] = {
       m_rho_inf,               // ρ     (freestream density)
-      0.0,                     // ρu    (zero x-momentum)
-      0.0,                     // ρv    (zero y-momentum)
-      rhoE_zero,               // ρE    (thermal energy only)
+      m_rho_inf * m_u_inf,     // ρu
+      m_rho_inf * m_v_inf,     // ρv
+      m_rho_inf * m_E_inf,     // ρE
       m_rho_inf * m_nu_tilde_inf  // ρν̃ (SA variable at freestream level)
   };
 
@@ -2189,6 +2201,15 @@ void CFD_LifeX::solve() {
     m_ptc_tau_E_factor = std::max(1.0, std::stod(ptc_tau_E_factor_str));
   }
 
+  const std::string ptc_adaptive_str = getParameter("ptc_adaptive");
+  if (!ptc_adaptive_str.empty() && ptc_adaptive_str != "0") m_ptc_adaptive = true;
+
+  const std::string ptc_component_scale_str = getParameter("ptc_component_scale");
+  if (!ptc_component_scale_str.empty() && ptc_component_scale_str != "0") m_ptc_component_scale = true;
+
+  const std::string ptc_tau_min_str = getParameter("ptc_tau_min");
+  if (!ptc_tau_min_str.empty()) m_ptc_tau_min = std::max(1.0e-12, std::stod(ptc_tau_min_str));
+
   const std::string use_nrbc_str = getParameter("use_nrbc");
   if (!use_nrbc_str.empty()) {
     m_use_nrbc = (use_nrbc_str == "1" || use_nrbc_str == "true" ||
@@ -2337,6 +2358,9 @@ void CFD_LifeX::solve() {
             << "        ptc_tau0       = " << m_ptc_tau0 << std::endl
             << "        ptc_ser_exp    = " << m_ptc_ser_exp << std::endl
             << "        ptc_tau_E_factor = " << m_ptc_tau_E_factor << std::endl
+            << "        ptc_adaptive     = " << (m_ptc_adaptive ? "YES" : "NO") << std::endl
+            << "        ptc_component_scale= " << (m_ptc_component_scale ? "YES" : "NO") << std::endl
+            << "        ptc_tau_min      = " << m_ptc_tau_min << std::endl
             << "        use_nrbc       = " << (m_use_nrbc ? "on" : "off") << std::endl
             << "        nrbc_damp_coeff= " << m_nrbc_damp_coeff << std::endl
             << "        nrbc_adapt_s   = "
@@ -2536,18 +2560,25 @@ void CFD_LifeX::solve() {
 
   double ptc_tau = (m_ptc_tau0 > 0.0) ? m_ptc_tau0 : m_dt;
 
-  for (unsigned int time_step = 1; time_step <= n_steps; ++time_step) {
+  // New Adaptive Time-Stepping State Variables
+  current_time = 0.0;
+  unsigned int time_step = 0;
+  const double base_dt = m_dt;
+  const unsigned int max_total_steps = std::max(n_steps * 50, 1000000u);
+
+  while (current_time < m_t_end && time_step < max_total_steps) {
+    time_step++;
     m_current_time_step = static_cast<int>(time_step);
-    current_time = static_cast<double>(time_step) * m_dt;
+    const double next_time = current_time + m_dt;
     m_ramp_factor = (m_t_ramp > 0.0)
-                        ? std::min(1.0, current_time / m_t_ramp)
+                        ? std::min(1.0, next_time / m_t_ramp)
                         : 1.0;
 
     // Lagged circulation from previous converged step (Kutta-Joukowski mode).
     // m_cl_prev is updated at the end of each converged physical step.
 
-    std::cout << "\n[LifeX] ── Time step " << time_step << "/" << n_steps
-              << "  t = " << current_time << " s"
+    std::cout << "\n[LifeX] ── Time step " << time_step << " (max " << max_total_steps << ")"
+              << "  t = " << next_time << " s"
               << "  dt = " << m_dt << " s"
               << "  ramp = " << m_ramp_factor << std::endl;
 
@@ -2570,17 +2601,18 @@ void CFD_LifeX::solve() {
       m_assembled = true;
 
       // Per-component residual norm at the start of each time step (before Newton)
-      if (m_debug_probes && time_step >= 100) {
-        std::vector<double> comp_res_l2(5, 0.0);
-        std::vector<dealii::types::global_dof_index> local_dof_indices_rc(m_fe.dofs_per_cell);
-        for (const auto &cell : m_dof_handler.active_cell_iterators()) {
-          cell->get_dof_indices(local_dof_indices_rc);
-          for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
-            const unsigned int comp = m_fe.system_to_component_index(i).first;
-            const double val = m_system_rhs(local_dof_indices_rc[i]);
-            comp_res_l2[comp] += val * val;
-          }
+      std::vector<double> comp_res_l2(5, 0.0);
+      std::vector<dealii::types::global_dof_index> local_dof_indices_rc(m_fe.dofs_per_cell);
+      for (const auto &cell : m_dof_handler.active_cell_iterators()) {
+        cell->get_dof_indices(local_dof_indices_rc);
+        for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
+          const unsigned int comp = m_fe.system_to_component_index(i).first;
+          const double val = m_system_rhs(local_dof_indices_rc[i]);
+          comp_res_l2[comp] += val * val;
         }
+      }
+
+      if (m_debug_probes && time_step >= 100) {
         static const char *cn_rc[5] = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
         std::cout << "[LifeX]   DIAG: R_comp step=" << time_step;
         for (int c = 0; c < 5; ++c)
@@ -2606,6 +2638,10 @@ void CFD_LifeX::solve() {
       if (m_use_ptc) {
         // Reset PTC tau at the start of each (re)attempt of the time step.
         ptc_tau = (m_ptc_tau0 > 0.0) ? m_ptc_tau0 : m_dt;
+        if (m_ptc_adaptive) {
+          // Adaptive mode: ensure tau tightly follows dt downward during fallbacks
+          ptc_tau = std::min(ptc_tau, m_dt);
+        }
       }
 
     // Freeze the per-component reference on the very first |R0| we ever see.
@@ -2623,6 +2659,16 @@ void CFD_LifeX::solve() {
       residual_norm = std::numeric_limits<double>::max();
     }
     const double initial_residual_norm = residual_norm;
+
+    if (m_use_ptc) {
+      if (m_ptc_component_scale) {
+        const double rhoE_norm = std::sqrt(comp_res_l2[3]);
+        const double rho_norm = std::sqrt(comp_res_l2[0]);
+        const double ratio = (rho_norm > 1e-30) ? (rhoE_norm / rho_norm) : 1.0;
+        m_ptc_tau_E_factor = std::min(std::max(ratio, 1.0), 1e6);
+      }
+    }
+
 
     std::cout << "[LifeX]   Initial residual |R0| = " << residual_norm
               << "  (raw L2 = " << residual_norm_l2 << ")" << std::endl;
@@ -2779,6 +2825,12 @@ void CFD_LifeX::solve() {
       }
 
       // 2. Apply symmetric variable scaling D·J·D, then solve (D·J·D)·z = -(D·R)
+      // Save residual in physical (unscaled) space BEFORE scaling for the
+      // descent-direction check later. After applySymmetricScaling(),
+      // m_system_rhs contains D·R which lives in scaled space, so using it
+      // directly for dot(δU, R) with δU in physical space gives a
+      // meaningless mixed-space result.
+      dealii::Vector<double> rhs_unscaled(m_system_rhs);
       applySymmetricScaling();
 
       if (capture_failure_snapshot) {
@@ -2878,7 +2930,10 @@ void CFD_LifeX::solve() {
       const double prev_residual_norm = residual_norm;
 
       // Diagnostic: directional derivative δU · R (should be negative for descent)
-      const double dir_deriv = m_newton_update * m_system_rhs;
+      // IMPORTANT: m_newton_update is in physical space (unscaled by D), so
+      // we must dot it with the unscaled residual — NOT with m_system_rhs
+      // which was multiplied by D during applySymmetricScaling().
+      const double dir_deriv = m_newton_update * rhs_unscaled;
       if (iteration < 3) {
         std::cout << "[LifeX]   DIAG: δU·R = " << dir_deriv
                   << "  (should be < 0 for descent)" << std::endl;
@@ -2891,7 +2946,7 @@ void CFD_LifeX::solve() {
             for (unsigned int i = 0; i < m_fe.dofs_per_cell; ++i) {
               const unsigned int comp = m_fe.system_to_component_index(i).first;
               const auto gi = dot_dof_indices[i];
-              comp_dot[comp] += m_newton_update(gi) * m_system_rhs(gi);
+              comp_dot[comp] += m_newton_update(gi) * rhs_unscaled(gi);
             }
           }
           const std::vector<std::string> cn = {"rho", "rho_u", "rho_v", "rho_E", "rho_nu~"};
@@ -3281,27 +3336,47 @@ void CFD_LifeX::solve() {
         // Re-assemble residual so the next time step starts from a consistent state.
         assembleResidual();
         time_step_converged = false;
+        break; // Break the scaling retry loop, continue to next physical step
       } else {
-        std::cerr << "[LifeX] ║  Policy: abort run on non-converged step." << std::endl;
+        std::cerr << "[LifeX] ║  Policy: ADAPTIVE TIME-STEPPING FALLBACK." << std::endl;
         std::cerr << "[LifeX] ╚══════════════════════════════════════════════════════╝\n" << std::endl;
 
-        if (force_time_step_retry) {
-          m_solution = m_solution_old;
-          assembleResidual();
+        m_dt *= 0.5;
+        if (m_dt < 1.0e-9) {
+          throw std::runtime_error(
+              "[LifeX] Newton failed to converge and dt fell below 1.0e-9 s. Aborting run.");
         }
 
-        throw std::runtime_error(
-            "[LifeX] Newton failed to converge: aborting run as requested (no advance-with-warning).");
+        std::cout << "[LifeX]   Halving dt to " << m_dt << " s and retrying step " << time_step << "..." << std::endl;
+        m_solution = m_solution_old;
+        time_step_converged = false;
+        break; // Break the scaling retry loop to trigger time loop fallback
       }
     }
 
-      // Converged: leave adaptive retry loop and finalize this time step.
-      break;
-    }
+    // Converged or advanced: leave adaptive scaling retry loop.
+    break;
+  }
+
+  // If time step failed and we are not advancing with warning, the time fallback triggered.
+  if (!time_step_converged && !m_newton_advance_on_fail) {
+    time_step--; // Decrement so next while iteration repeats the same step count
+    continue; // Continue outer while loop to recalculate next_time with new m_dt
+  }
 
     const std::pair<double, double> coeffs = computeAerodynamicCoefficients();
     const double cl = coeffs.first;
     const double cd = coeffs.second;
+
+    // --- STEP COMPLETED (Converged or fall-through) ---
+    current_time = next_time;
+    
+    // Adaptive time stepping dt recovery/growth
+    if (time_step_converged && used_newton_iterations <= 15 && m_dt < base_dt) {
+      m_dt = std::min(m_dt * 2.0, base_dt);
+      std::cout << "[LifeX]   Step converged in " << used_newton_iterations
+                << " iterations. Recovering dt to " << m_dt << " s." << std::endl;
+    }
 
     std::cout << std::setprecision(10)
               << "[LifeX]   Aerodynamics: CL = " << cl
@@ -3309,6 +3384,21 @@ void CFD_LifeX::solve() {
               << "  converged = " << (time_step_converged ? 1 : 0)
               << "  NewtonIters = " << used_newton_iterations
               << std::endl;
+
+    if (current_time >= m_t_end) {
+      m_solved = true;
+    }
+
+    // Write VTU every output_freq steps and at the final step
+    if (output_freq > 0 &&
+        (time_step % output_freq == 0 || m_solved)) {
+      // Filename: lifex_XXXX.vtu
+      char buf[64];
+      std::snprintf(buf, sizeof(buf), "/lifex_%04u.vtu", time_step);
+      const std::string vtu_path = outputDir + buf;
+      write_state_vtu(vtu_path);
+      std::cout << "[LifeX]   Written: " << vtu_path << std::endl;
+    }
 
     force_csv << time_step << ","
               << std::setprecision(16) << current_time << ","
@@ -3320,20 +3410,6 @@ void CFD_LifeX::solve() {
 
     if (time_step_converged) {
       m_cl_prev = cl;
-    }
-
-    if (time_step == n_steps) {
-      m_solved = true;
-    }
-
-    // Write VTU every output_freq steps and at the final step
-    if ((time_step % output_freq == 0) || (time_step == n_steps)) {
-      // Filename: lifex_XXXX.vtu
-      char buf[64];
-      std::snprintf(buf, sizeof(buf), "/lifex_%04u.vtu", time_step);
-      const std::string vtu_path = outputDir + buf;
-      write_state_vtu(vtu_path);
-      std::cout << "[LifeX]   Written: " << vtu_path << std::endl;
     }
   }
 

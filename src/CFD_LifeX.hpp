@@ -110,6 +110,10 @@ private:
   double m_ptc_tau0 = -1.0;
   double m_ptc_ser_exp = 1.0;
   double m_ptc_tau_E_factor = 1.0;
+  bool m_ptc_adaptive = false;
+  bool m_ptc_component_scale = false;
+  double m_ptc_tau_min = 1e-8;
+  double m_ptc_first_R0 = -1.0;
 
   // Farfield boundary condition selector
   bool m_use_nrbc = false;
