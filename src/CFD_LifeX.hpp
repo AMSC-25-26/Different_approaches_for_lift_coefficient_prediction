@@ -163,6 +163,15 @@ private:
   double m_ramp_factor = 1.0;
   dealii::Vector<double> m_solution_old;
 
+  // Steady-state mode (STEP A)
+  bool   m_steady_mode      = false;
+  double m_steady_tau0      = 1e-3;
+  double m_steady_ser_exp   = 1.0;
+  int    m_steady_max_iter  = 500;
+  double m_steady_rel_tol   = 1e-4;
+  double m_steady_abs_tol   = 1e-8;
+  int    m_steady_sa_warmup = 50;
+
   void computeFreestreamState();
   std::pair<double, double> computeAerodynamicCoefficients() const;
 

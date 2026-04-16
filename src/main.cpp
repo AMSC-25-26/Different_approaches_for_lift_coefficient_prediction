@@ -95,7 +95,9 @@ int main(int argc, char *argv[])
                     << "                     [--use_nrbc=0|1] [--nrbc_damp_coeff=val] [--nrbc_adaptive_entropy=0|1] [--use_nrbc_kj=0|1]\n"
                     << "                     [--inflow_outflow_split=0|1]\n"
                     << "                     [--farfield_vx=val]\n"
-                    << "                     [--adaptive_scaling=0|1] [--adaptive_scaling_retries=N] [--adaptive_scaling_eps=val]\n";
+                    << "                     [--adaptive_scaling=0|1] [--adaptive_scaling_retries=N] [--adaptive_scaling_eps=val]\n"
+                    << "                     [--steady=0|1] [--steady_tau0=val] [--steady_ser_exp=val]\n"
+                    << "                     [--steady_max_iter=N] [--steady_rel_tol=val] [--steady_abs_tol=val] [--steady_sa_warmup=N]\n";
                 return 0;
             }
         }
@@ -185,6 +187,15 @@ int main(int argc, char *argv[])
         setParamFromCli("output_dir", "output/lifex");
         setParamFromCli("init_freestream_velocity", "0");
         setParamFromCli("initial_solution_file", "");
+
+        // Steady-state mode (STEP A)
+        setParamFromCli("steady", "0");
+        setParamFromCli("steady_tau0", "1e-3");
+        setParamFromCli("steady_ser_exp", "1.0");
+        setParamFromCli("steady_max_iter", "500");
+        setParamFromCli("steady_rel_tol", "1e-4");
+        setParamFromCli("steady_abs_tol", "1e-8");
+        setParamFromCli("steady_sa_warmup", "50");
 
         if (rank == 0)
         {

@@ -341,7 +341,10 @@ void CFD_LifeX::assembleResidualOnCell(
     dealii::Vector<double>& cell_rhs) {
 
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
-  const bool freeze_sa_residual = (m_ramp_factor < 1.0);
+  const bool freeze_sa_residual =
+      m_steady_mode
+          ? (m_current_newton_iteration < m_steady_sa_warmup)
+          : (m_ramp_factor < 1.0);
   const unsigned int n_q_points = fe_values.get_quadrature().size();
 
   std::vector<dealii::Vector<double>> sol_v(
@@ -370,8 +373,8 @@ void CFD_LifeX::assembleResidualOnCell(
         1.0e-6 * m_p_inf);
     const double JxW = fe_values.JxW(q);
 
-    // Mass term
-    if (m_dt > 0.0) {
+    // Mass term — skipped in steady mode (STEP A)
+    if (!m_steady_mode && m_dt > 0.0) {
       for (unsigned int i = 0; i < dofs_per_cell; ++i) {
         const unsigned int c = m_fe.system_to_component_index(i).first;
         cell_rhs(i) += fe_values.shape_value(i, q)
@@ -728,7 +731,10 @@ void CFD_LifeX::assembleRemainderResidualOnCell(
     const dealii::Vector<double> &state,
     dealii::Vector<double> &cell_rhs) const {
   const unsigned int dofs_per_cell = m_fe.dofs_per_cell;
-  const bool freeze_sa_residual = (m_ramp_factor < 1.0);
+  const bool freeze_sa_residual =
+      m_steady_mode
+          ? (m_current_newton_iteration < m_steady_sa_warmup)
+          : (m_ramp_factor < 1.0);
   const unsigned int n_q_points = fe_values.get_quadrature().size();
 
   std::vector<dealii::Vector<double>> sol_v(n_q_points, dealii::Vector<double>(5));
@@ -2290,6 +2296,58 @@ void CFD_LifeX::solve() {
   const std::string t_ramp_str = getParameter("time_ramp");
   if (!t_ramp_str.empty()) m_t_ramp = std::stod(t_ramp_str);
 
+  // ── Steady-state mode (STEP A) ──────────────────────────────────
+  // When enabled, the mass term (U-U_old)/dt is skipped in assembleResidualOnCell
+  // (guarded by !m_steady_mode) and the unsteady outer loop runs a single
+  // "time step" with Newton + PTC + SER as the stabilizer for R(U)=0.
+  const std::string steady_str = getParameter("steady");
+  if (!steady_str.empty()) {
+    m_steady_mode = (steady_str == "1" || steady_str == "true" ||
+                     steady_str == "TRUE" || steady_str == "on" ||
+                     steady_str == "ON" || steady_str == "yes" ||
+                     steady_str == "YES");
+  }
+  const std::string steady_tau0_str = getParameter("steady_tau0");
+  if (!steady_tau0_str.empty()) m_steady_tau0 = std::stod(steady_tau0_str);
+  const std::string steady_ser_exp_str = getParameter("steady_ser_exp");
+  if (!steady_ser_exp_str.empty()) m_steady_ser_exp = std::stod(steady_ser_exp_str);
+  const std::string steady_max_iter_str = getParameter("steady_max_iter");
+  if (!steady_max_iter_str.empty()) m_steady_max_iter = std::max(1, std::stoi(steady_max_iter_str));
+  const std::string steady_rel_tol_str = getParameter("steady_rel_tol");
+  if (!steady_rel_tol_str.empty()) m_steady_rel_tol = std::stod(steady_rel_tol_str);
+  const std::string steady_abs_tol_str = getParameter("steady_abs_tol");
+  if (!steady_abs_tol_str.empty()) m_steady_abs_tol = std::stod(steady_abs_tol_str);
+  const std::string steady_sa_warmup_str = getParameter("steady_sa_warmup");
+  if (!steady_sa_warmup_str.empty()) m_steady_sa_warmup = std::max(0, std::stoi(steady_sa_warmup_str));
+
+  if (m_steady_mode) {
+    // Remap the time-stepping params so the existing outer loop runs one
+    // "step" with up to steady_max_iter Newton iterations. The mass term is
+    // already guarded by !m_steady_mode in assembleResidualOnCell, so the
+    // actual residual is R_steady(U) regardless of m_dt.
+    m_dt         = 1.0;
+    m_t_end      = 1.0;
+    m_t_ramp     = 0.0;      // disable ramp — farfield uses full freestream
+    m_ramp_factor = 1.0;
+    m_max_newton_iterations = static_cast<unsigned int>(m_steady_max_iter);
+    m_newton_tolerance       = m_steady_rel_tol;
+    m_newton_abs_tolerance   = m_steady_abs_tol;
+    m_use_ptc     = true;
+    m_ptc_tau0    = m_steady_tau0;
+    m_ptc_ser_exp = m_steady_ser_exp;
+    // If Newton fails in steady mode, halving dt is a no-op (mass term is off),
+    // so use the advance-with-warning policy to avoid an infinite dt-halving loop.
+    m_newton_advance_on_fail = true;
+
+    std::cout << "[LifeX] Steady mode ENABLED. Configuration remapped:" << std::endl
+              << "        steady_tau0     = " << m_steady_tau0 << std::endl
+              << "        steady_ser_exp  = " << m_steady_ser_exp << std::endl
+              << "        steady_max_iter = " << m_steady_max_iter << std::endl
+              << "        steady_rel_tol  = " << m_steady_rel_tol << std::endl
+              << "        steady_abs_tol  = " << m_steady_abs_tol << std::endl
+              << "        steady_sa_warmup= " << m_steady_sa_warmup << std::endl;
+  }
+
   const std::string wall_bid_str = getParameter("wall_boundary_id");
   if (!wall_bid_str.empty()) {
     m_wall_boundary_id = static_cast<unsigned int>(std::stoul(wall_bid_str));
@@ -2899,10 +2957,18 @@ void CFD_LifeX::solve() {
       // (production ∝ S̃·ν̃, destruction ∝ ν̃²/d²) are unbalanced and produce
       // a non-descent Newton direction. Freezing SA lets NS converge cleanly;
       // SA updates resume once the ramp is complete.
-      if (m_ramp_factor < 1.0) {
-        if (iteration == 0)
-          std::cout << "[LifeX]   SA frozen during ramp (ramp_factor="
-                    << m_ramp_factor << ")" << std::endl;
+      // In steady mode, apply the same freeze for the first steady_sa_warmup iters.
+      const bool sa_frozen_steady = m_steady_mode && (static_cast<int>(iteration) < m_steady_sa_warmup);
+      if (m_ramp_factor < 1.0 || sa_frozen_steady) {
+        if (iteration == 0) {
+          if (sa_frozen_steady) {
+            std::cout << "[LifeX]   SA frozen during steady warmup (first "
+                      << m_steady_sa_warmup << " iters)" << std::endl;
+          } else {
+            std::cout << "[LifeX]   SA frozen during ramp (ramp_factor="
+                      << m_ramp_factor << ")" << std::endl;
+          }
+        }
         for (unsigned int i = 0; i < m_newton_update.size(); ++i) {
           if (m_dof_block_comp[i] == 4)
             m_newton_update(i) = 0.0;
