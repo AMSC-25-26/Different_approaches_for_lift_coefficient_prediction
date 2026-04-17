@@ -1,0 +1,27 @@
+#!/bin/bash
+#PBS -N lifex_cyl_baseline
+#PBS -l select=1:ncpus=4:mem=8gb
+#PBS -l walltime=01:00:00
+#PBS -q cpu
+#PBS -o /work/u10834099/Ice_acceleration_model_on_airplane_wing/baseline_run.log
+#PBS -e /work/u10834099/Ice_acceleration_model_on_airplane_wing/baseline_run.err
+
+set -euo pipefail
+
+cd "$PBS_O_WORKDIR"
+SIF=containers/lifex_env.sif
+EXEC_DIR=external/lifex-public/examples/fluid_dynamics_external_flow
+BUILD_DIR=external/lifex-public/build
+RUN_DIR=output/cyl_baseline_$(date +%Y%m%d_%H%M%S)
+
+mkdir -p "$RUN_DIR"
+
+apptainer exec --cleanenv \
+  --bind "$PBS_O_WORKDIR:/work" \
+  "$SIF" bash -c "
+    source /opt/lifex-env/configuration/enable_lifex.sh
+    export LD_LIBRARY_PATH=/work/$BUILD_DIR/lib:\$LD_LIBRARY_PATH
+    cd /work/$RUN_DIR
+    mpirun -n 4 /work/$BUILD_DIR/examples/fluid_dynamics_external_flow/lifex_example_fluid_dynamics_external_flow \
+      -f /work/$EXEC_DIR/config/nondefault.json 2>&1
+  "

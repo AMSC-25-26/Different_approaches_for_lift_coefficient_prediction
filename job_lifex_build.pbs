@@ -11,32 +11,44 @@ LOG_FILE=/work/u10834099/Ice_acceleration_model_on_airplane_wing/lifex_build_job
 exec >"${LOG_FILE}" 2>&1
 set -x
 
-SPACK_ROOT=/work/u11022931/spack
-DEALII_HASH=azip5pr
+PROJECT_ROOT=/work/u10834099/Ice_acceleration_model_on_airplane_wing
+CONTAINER_IMAGE=${PROJECT_ROOT}/containers/lifex_env.sif
+BUILD_DIR=${PROJECT_ROOT}/external/lifex-public/build
 
-source "${SPACK_ROOT}/share/spack/setup-env.sh"
+test -f "${CONTAINER_IMAGE}"
 
-# Deterministic environment: load exact deal.II build by hash.
-spack load "/${DEALII_HASH}"
-
-DEALII_PREFIX=$(/usr/bin/timeout 20s "${SPACK_ROOT}/bin/spack" location -i "/${DEALII_HASH}")
-BOOST_PREFIX=$(/usr/bin/timeout 20s "${SPACK_ROOT}/bin/spack" location -i boost@1.88.0)
-
-which cmake
-which mpicxx
-echo "DEAL_II_DIR=${DEALII_PREFIX}"
-echo "BOOST_PREFIX=${BOOST_PREFIX}"
-echo "CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH:-}"
-
-cd /work/u10834099/Ice_acceleration_model_on_airplane_wing/external/lifex-public
+cd "${PROJECT_ROOT}/external/lifex-public"
 mkdir -p build
 cd build
 
-# The selected Spack deal.II has PETSc enabled and Trilinos disabled.
-cmake .. \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DDEAL_II_DIR="${DEALII_PREFIX}" \
-  -DBoost_DIR="${BOOST_PREFIX}/lib/cmake/Boost-1.88.0" \
-  -DLIN_ALG=PETSc 2>&1 | tee cmake_configure.log
 
-cmake --build . -j "${PBS_NCPUS:-8}" 2>&1 | tee make_build.log
+apptainer exec \
+  --cleanenv \
+  --bind "${PROJECT_ROOT}:/workspace" \
+  --bind /work:/work \
+  "${CONTAINER_IMAGE}" \
+  bash -ilc '
+    set -euo pipefail
+    export LOGNAME=${LOGNAME:-${USER:-u10834099}}
+    source /opt/lifex-env/configuration/enable_lifex.sh
+    export CC=$(command -v mpicc)
+    export CXX=$(command -v mpicxx)
+    cd /workspace/external/lifex-public/build
+    rm -rf CMakeCache.txt CMakeFiles
+    which cmake
+    which mpicxx
+    echo "DEAL_II_DIR=/opt/lifex-env/deal.II-9.7.1"
+    echo "BOOST_ROOT=/opt/lifex-env/boost-1.86.0"
+    echo "VTK_DIR=/opt/lifex-env/VTK-9.0.3/lib/cmake/vtk-9.0"
+    echo "HDF5_ROOT=/opt/lifex-env/hdf5_1.14.5"
+    cmake .. \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_COMPILER=${CC} \
+      -DCMAKE_CXX_COMPILER=${CXX} \
+      -DDEAL_II_DIR=/opt/lifex-env/deal.II-9.7.1 \
+      -DBoost_DIR=/opt/lifex-env/boost-1.86.0/lib/cmake/Boost-1.86.0 \
+      -DVTK_DIR=/opt/lifex-env/VTK-9.0.3/lib/cmake/vtk-9.0 \
+      -DHDF5_ROOT=/opt/lifex-env/hdf5_1.14.5 \
+      -DLIN_ALG=Trilinos 2>&1 | tee cmake_configure.log
+    cmake --build . -j "${PBS_NCPUS:-8}" 2>&1 | tee make_build.log
+  '

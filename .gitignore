@@ -7,4 +7,6 @@ cfd_build.o*
 build_live_*.log
 run_live_*.log
 output/
+containers/*.sif
+containers/archived_unused_sif/
 Agent/

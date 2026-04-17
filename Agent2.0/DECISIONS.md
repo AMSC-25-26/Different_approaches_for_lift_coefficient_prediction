@@ -59,3 +59,51 @@
 - 2026-04-17: Task #2.4 eseguito con job PBS `15051.login01` (queue `cpu`): configurazione CMake superata dopo fix `Boost_DIR` esplicito su Spack Boost 1.88.
 - 2026-04-17: Blocco compilazione emerso in build: PETSc/MPICH mismatch (`PETSc was configured with MPICH but now appears to be compiling using a non-MPICH mpi.h`) e incompatibilita' AD/Trilinos (`LinearAlgebraTrilinos` assente, errori `sacado_dfad`) perche' i soli `dealii` Spack disponibili sono `~trilinos`.
 - 2026-04-17: Conclusione tecnica corrente: stack Spack disponibile nel tenant non e' sufficiente per build completa lifex-public senza un `dealii` compilato con Trilinos/Sacado (o in alternativa un ambiente container preallestito coerente).
+- 2026-04-17: Task #3 avviato su percorso Apptainer. Discovery immagini: Docker Hub `dealii/dealii` disponibile (tag validi, incluso `v9.7.1-jammy`); `lifex/lifex` non trovato (404).
+- 2026-04-17: Pull completato: `containers/lifex.sif` creato da `docker://dealii/dealii:v9.7.1-jammy` (dimensione ~1.9G).
+- 2026-04-17: Verifica immagine completata: `cmake`/`mpicxx` presenti; `deal.IIConfig.cmake` in `/usr/local/lib/cmake/deal.II`; feature dealii confermate `MPI ON`, `P4EST ON`, `PETSC ON`, `TRILINOS ON`.
+- 2026-04-17: `job_lifex_build.pbs` migrato a pattern Apptainer (`apptainer exec --bind`), senza `module load`/`spack load`.
+- 2026-04-17: Build PBS job `15075` fallita: ambiente host contaminante (path Spack ereditati), CMake ha risolto VTK/Dealii esterni e fallito su NetCDF.
+- 2026-04-17: Hardening script applicato: `--cleanenv` e unset variabili CMake/Boost/Dealii/VTK/PETSc.
+- 2026-04-17: Build PBS job `15076` fallita per cache CMake sporca riusata (`CMakeCache.txt` puntava ancora a path Spack).
+- 2026-04-17: Hardening aggiuntivo: pulizia cache CMake in build dir (`rm -rf CMakeCache.txt CMakeFiles`) prima di configurare.
+- 2026-04-17: Build PBS job `15077` ha usato toolchain container pulita, ma CMake fallisce su Boost nel container (`BoostConfig 1.74` non trova `boost_filesystemConfig.cmake`).
+- 2026-04-17: Stato attuale Task #3: progresso sostanziale confermato (immagine valida + pipeline PBS containerizzata attiva), build ancora bloccata su packaging Boost nel container scelto.
+- 2026-04-17: Verifica Step 1 (A/B/C) completata: scenario D confermato. `libboost-filesystem-dev` assente nel container; `libboost_filesystem.so` assente in `/usr/lib/x86_64-linux-gnu`; nessuna evidenza di contaminazione bind-mount (`find ... *1.76*` vuoto, mount solo overlay base, workspace senza `apptainer_tmp` in root).
+- 2026-04-17: Correzione diagnosi precedente: i path `1.76` osservati in diagnostica iniziale non sono contaminazione host attiva nel run corrente.
+- 2026-04-17: Decisione aggiornata: mossa 3 (fix bind) non necessaria in questo ciclo; mantenuto `--cleanenv` per robustezza, ma root cause resta Boost filesystem mancante nelle immagini testate.
+- 2026-04-17: Step 2 eseguito: pull `dealii/dealii:master-jammy` -> `containers/lifex_master.sif` (OK), verifica fallita su criterio Boost (`libboost-filesystem-dev` assente; `.so` assente).
+- 2026-04-17: Step 2 fallback eseguito: pull `dealii/dealii:v9.7.1-noble` -> `containers/lifex_noble.sif` (OK), verifica fallita su criterio Boost (`libboost-filesystem-dev` assente; `.so` assente).
+- 2026-04-17: Entrambe le immagini candidate soddisfano invece i requisiti deal.II (`MPI/P4EST/PETSC/TRILINOS` tutti ON).
+- 2026-04-17: Stato decisionale post-Step 2: nessun container ufficiale testato soddisfa simultaneamente requisiti lifex + componente Boost filesystem. Prossimo fallback necessario: mossa 2 (immagine custom con Boost completo).
+- 2026-04-17: Nuova evidenza strategica: `containers/lifex_official.sif` esiste e deriva da `registry.gitlab.com/lifex/lifex/mk` (inspect confermato).
+- 2026-04-17: Nel container ufficiale trovati: `deal.IIConfig.cmake` in `/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/dealii/9.5.1/lib/cmake/deal.II`, feature `MPI/P4EST/PETSC/TRILINOS` ON, Boost 1.76.0 in `/u/sw/toolchains/.../pkgs/boost/1.76.0`.
+- 2026-04-17: Persistenza anomalia Boost: assente `boost_filesystemConfig.cmake` anche nel container ufficiale; decisione operativa: forzare `FindBoost` (`Boost_NO_BOOST_CMAKE=ON`) con path Boost espliciti nel job PBS.
+- 2026-04-17: Aggiornato `job_lifex_build.pbs` per usare `containers/lifex_official.sif` e path dealii/boost del container ufficiale.
+- 2026-04-17: Verifica runtime nel container ufficiale: `BoostConfig.cmake` presente in `/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/boost/1.76.0/lib/cmake/Boost-1.76.0`; fix applicato nel PBS con `-DBoost_DIR=.../Boost-1.76.0`.
+- 2026-04-17: Dopo fix Boost, emerso nuovo blocco su `VTKConfig.cmake`; fix applicato con `-DVTK_DIR=/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/vtk/9.0.3/lib/cmake/vtk-9.0`.
+- 2026-04-17: Dopo fix VTK, emerso blocco HDF5 (`HDF5_LIBRARIES/HDF5_INCLUDE_DIRS` mancanti); fix applicato aggiungendo HDF5 bin in `PATH` e `-DHDF5_ROOT=/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/hdf5/1.12.0`.
+- 2026-04-17: Job PBS `15087.login01` ha completato la configurazione CMake e avviato compilazione reale (dipendenze risolte in chain: Boost, deal.II, VTK, HDF5).
+- 2026-04-17: Nuovo blocco attuale spostato a compile-time API mismatch tra `lifex v2.1.0` e `deal.II 9.5.1` (es. `get_mpi_communicator` assente, signature `CellStatus`, costruttori `AffineConstraints`), non piu' a livello di environment/package discovery.
+- 2026-04-17: Inventory toolchain nel container ufficiale confermato: disponibile solo `dealii/9.5.1` in `/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/dealii`.
+- 2026-04-17: Correzione diagnostica esplicita: il downgrade cieco `v2.1.0 -> v2.0.0` non e' supportato dalle evidenze raccolte, perche' i file che falliscono in compilazione (`source/core/io/serialization.cpp`, `source/core/numerics/interface_handler.cpp`) non hanno commit nel range `v2.0.0..v2.1.0`.
+- 2026-04-17: Verifica 2 completata (storico commit): trovato commit `bf988ce` (2025-12-01, "Update to dealii v9.7") e commit `2e898fc` (2025-12-05, "Fixed affine constraints"). Queste evidenze confermano transizione API/deal.II nel ramo recente.
+- 2026-04-17: Verifica 2 completata (CI): `.gitlab-ci.yml` usa immagine `registry.gitlab.com/lifex/lifex-public/mk:2025.0` e `module load ... dealii/9.8.0-pre ...`, indicando baseline CI su deal.II > 9.5.
+- 2026-04-17: Verifica 1 completata: pull `containers/lifex_env.sif` da `registry.gitlab.com/lifex/lifex-env` riuscito; `deal.IIConfig.cmake` trovato in `/opt/lifex-env/deal.II-9.7.1/lib/cmake/deal.II`.
+- 2026-04-17: Verifica 1 completata (version macros): `DEAL_II_PACKAGE_VERSION "9.7.1"` confermato in `/opt/lifex-env/deal.II-9.7.1/include/deal.II/base/config.h`.
+- 2026-04-17: Verifica 3 completata: issue tracker pubblico riporta item `Version mismatch: mk package provides deal.II 9.5.1 but lifex requires >= 9.7.1` (`lifex/lifex-public#1`, stato To do), confermando sospetto bug/disallineamento upstream su container `lifex/mk`.
+- 2026-04-17: Decisione tecnica aggiornata per il ciclo corrente: priorita' al test build PBS con `lifex_env.sif` (deal.II 9.7.1) mantenendo invariata la policy di non patchare sorgenti upstream.
+- 2026-04-17: Step finale Task #3 applicato: switch operativo del job PBS da `containers/lifex_official.sif` a `containers/lifex_env.sif`.
+- 2026-04-17: Script PBS aggiornato per layout `lifex-env`: source `/opt/lifex-env/configuration/enable_lifex.sh` e hint CMake coerenti (`DEAL_II_DIR=/opt/lifex-env/deal.II-9.7.1`, `Boost_DIR=/opt/lifex-env/boost-1.86.0/lib/cmake/Boost-1.86.0`, `VTK_DIR=/opt/lifex-env/VTK-9.0.3/lib/cmake/vtk-9.0`, `HDF5_ROOT=/opt/lifex-env/hdf5_1.14.5`).
+- 2026-04-17: Build cache precedente archiviata con rename (`build_old_lifex_mk_*`) e build dir ricreata pulita per evitare path stale `/u/sw/...`.
+- 2026-04-17: PBS submit `15090.login01` avviato su `lifex-env`: configurazione completata con successo e compilazione in corso oltre i punti prima bloccanti (`serialization.cpp`, `interface_handler.cpp` compilati senza errori API deal.II 9.5.x).
+- 2026-04-17: Riferimento upstream del mismatch: https://gitlab.com/lifex/lifex-public/-/work_items/1
+- 2026-04-17: Esito finale job `15090.login01`: build completata con target al `100%` (inclusi `example_fluid_dynamics_external_flow`, `fluid_dynamics`, test CFD); tempo PBS riportato `01:21:07`.
+- 2026-04-17: Verifica binari completata: presenti `external/lifex-public/build/examples/fluid_dynamics_external_flow/lifex_example_fluid_dynamics_external_flow` e `external/lifex-public/build/apps/fluid_dynamics/lifex_fluid_dynamics`.
+- 2026-04-17: Smoke test runtime positivo dentro `containers/lifex_env.sif`: `lifex_example_fluid_dynamics_external_flow --help` risponde correttamente con `LD_LIBRARY_PATH=/work/external/lifex-public/build/lib:$LD_LIBRARY_PATH`.
+- 2026-04-17: Stack vincente Task #3 (CLOSED): container `lifex_env.sif`, deal.II `9.7.1`, Boost `1.86.0`, VTK `9.0.3`, HDF5 `1.14.5`, MPI `MPICH 4.0`.
+- 2026-04-17: Baseline Step A avviato con job PBS `15092.login01` usando `examples/fluid_dynamics_external_flow/config/nondefault.json` senza modifiche (baseline before customization).
+- 2026-04-17: Baseline completato con successo (`qstat: Unknown Job Id 15092.login01` a fine run). Output run directory: `output/cyl_baseline_20260417_233453`.
+- 2026-04-17: Artefatti baseline confermati: `force.csv` e `fluid_dynamics.csv`; output di campo in formato HDF5/XDMF (`fluid_dynamics_*.h5` + `fluid_dynamics_*.xdmf`), non in formato VTU/PVD.
+- 2026-04-17: Nota metodologica: nessun riferimento esplicito a Schafer/Turek/DFG nel sorgente dell'esempio; baseline va trattato come smoke/instrumentation run, non come validazione benchmark canonica finche' non si verifica la geometria effettiva.
+- 2026-04-17: Nota tecnica aperta: area di riferimento aerodinamica default `Obstacle characteristic surface area = 0.032185` e' potenzialmente non allineata ai coefficienti di benchmark cilindro 2D standard; da investigare dopo ispezione mesh/output.
