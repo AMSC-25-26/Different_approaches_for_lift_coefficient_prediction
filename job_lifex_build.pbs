@@ -1,0 +1,29 @@
+#!/bin/bash
+#PBS -N lifex_build
+#PBS -q cpu
+#PBS -l select=1:ncpus=8:mem=24gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -o /work/u10834099/Ice_acceleration_model_on_airplane_wing/lifex_build_live.log
+
+set -euo pipefail
+LOG_FILE=/work/u10834099/Ice_acceleration_model_on_airplane_wing/lifex_build_job.log
+exec >"${LOG_FILE}" 2>&1
+set -x
+
+cd /work/u10834099/Ice_acceleration_model_on_airplane_wing/external/lifex-public
+
+if [[ -f /etc/profile.d/modules.sh ]]; then
+  source /etc/profile.d/modules.sh
+fi
+
+modulecmd bash list 2>&1 | cat
+modulecmd bash avail 2>&1 | grep -Ei 'dealii|deal\.ii|trilinos|p4est|petsc|mpi|cmake|gcc|vtk|boost' | head -n 200 || true
+which cmake || true
+cmake --version || true
+
+mkdir -p build
+cd build
+
+cmake .. -DCMAKE_BUILD_TYPE=Release
+cmake --build . -j 8

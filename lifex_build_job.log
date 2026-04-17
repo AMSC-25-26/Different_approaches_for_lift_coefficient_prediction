@@ -1,0 +1,5 @@
++ cd /work/u10834099/Ice_acceleration_model_on_airplane_wing/external/lifex-public
++ [[ -f /etc/profile.d/modules.sh ]]
++ cat
++ modulecmd bash list
+/var/spool/pbs/mom_priv/jobs/15044.login01.SC: line 20: modulecmd: command not found
