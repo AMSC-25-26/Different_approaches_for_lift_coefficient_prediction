@@ -11,19 +11,32 @@ LOG_FILE=/work/u10834099/Ice_acceleration_model_on_airplane_wing/lifex_build_job
 exec >"${LOG_FILE}" 2>&1
 set -x
 
+SPACK_ROOT=/work/u11022931/spack
+DEALII_HASH=azip5pr
+
+source "${SPACK_ROOT}/share/spack/setup-env.sh"
+
+# Deterministic environment: load exact deal.II build by hash.
+spack load "/${DEALII_HASH}"
+
+DEALII_PREFIX=$(/usr/bin/timeout 20s "${SPACK_ROOT}/bin/spack" location -i "/${DEALII_HASH}")
+BOOST_PREFIX=$(/usr/bin/timeout 20s "${SPACK_ROOT}/bin/spack" location -i boost@1.88.0)
+
+which cmake
+which mpicxx
+echo "DEAL_II_DIR=${DEALII_PREFIX}"
+echo "BOOST_PREFIX=${BOOST_PREFIX}"
+echo "CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH:-}"
+
 cd /work/u10834099/Ice_acceleration_model_on_airplane_wing/external/lifex-public
-
-if [[ -f /etc/profile.d/modules.sh ]]; then
-  source /etc/profile.d/modules.sh
-fi
-
-modulecmd bash list 2>&1 | cat
-modulecmd bash avail 2>&1 | grep -Ei 'dealii|deal\.ii|trilinos|p4est|petsc|mpi|cmake|gcc|vtk|boost' | head -n 200 || true
-which cmake || true
-cmake --version || true
-
 mkdir -p build
 cd build
 
-cmake .. -DCMAKE_BUILD_TYPE=Release
-cmake --build . -j 8
+# The selected Spack deal.II has PETSc enabled and Trilinos disabled.
+cmake .. \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DDEAL_II_DIR="${DEALII_PREFIX}" \
+  -DBoost_DIR="${BOOST_PREFIX}/lib/cmake/Boost-1.88.0" \
+  -DLIN_ALG=PETSc 2>&1 | tee cmake_configure.log
+
+cmake --build . -j "${PBS_NCPUS:-8}" 2>&1 | tee make_build.log

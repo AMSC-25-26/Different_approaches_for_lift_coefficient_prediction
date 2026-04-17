@@ -1,0 +1,500 @@
+===== HASH azip5pr =====
+[+]  dealii@9.6.2+adol-c~arborx+arpack+assimp+cgal~complex~cuda~doc+examples+examples_compile+ginkgo+gmsh+gsl+hdf5~int64~ipo+kokkos+metis+mpi+muparser~nanoflann~netcdf~oce+opencascade~optflags+p4est+petsc+platform-introspection~python+scalapack+simplex+slepc+sundials+symengine+taskflow+threads~trilinos+vtk build_system=cmake build_type=DebugRelease cxxstd=17 generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^adol-c@2.7.2~advanced_branching+atrig_erf~boost+doc+examples~openmp~sparse+stdczero+traceless_refcounting build_system=autotools patches:=715b878 platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]      ^arpack-ng@3.9.1~icb~ipo+mpi+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^assimp@5.4.3~ipo+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^pkgconf@2.5.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^boost@1.88.0+atomic~charconv+chrono~clanglibcpp~cobalt+container~context~contract~coroutine+date_time~debug+exception~fiber+filesystem+graph~graph_parallel+icu+iostreams~json+locale+log+math~mpi~mqtt5+multithreaded~nowide~numpy~pic+program_options~python+random+regex+serialization+shared~signals2~singlethreaded~stacktrace+system~taggedlayout+test+thread+timer~type_erasure~url~versionedlayout+wave build_system=generic cxxstd=17 patches:=a440f96 visibility=hidden platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^bzip2@1.0.8~debug~pic+shared build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^icu4c@76.1 build_system=autotools cxxstd=17 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^autoconf@2.72 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^berkeley-db@18.1.40+cxx~docs+stl build_system=autotools patches:=26090f4,b231fcc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^automake@1.16.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^python@3.14.2+bz2+ctypes+dbm~debug~freethreading+libxml2+lzma~optimizations+pic+pyexpat+pythoncmd+readline+shared+sqlite3+ssl~tkinter+uuid+zlib+zstd build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^expat@2.7.3+libbsd build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^libbsd@0.12.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                          ^libmd@1.1.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^libxml2@2.13.5~http+pic~python+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                          ^pigz@2.8 build_system=makefile platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^openssl@3.6.0~docs+shared build_system=generic certs=mozilla platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^sqlite@3.50.4+column_metadata+fts+rtree build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^util-linux-uuid@2.41 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^xz@5.6.3~pic build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^zstd@1.5.7+programs build_system=makefile compression:=none libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^cgal@5.6~core~demos+eigen~imageio~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^eigen@5.0.1~ipo~nightly~rocm build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx,fortran=gcc@13.3.0
+[+]          ^gmp@6.3.0+cxx build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^autoconf@2.72 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^berkeley-db@18.1.40+cxx~docs+stl build_system=autotools patches:=26090f4,b231fcc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^bzip2@1.0.8~debug~pic+shared build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^gdbm@1.25 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^readline@8.3 build_system=autotools patches:=21f0a03 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^automake@1.16.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libtool@2.4.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^findutils@4.10.0 build_system=autotools patches:=440b954 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^m4@1.4.20+sigsegv build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^diffutils@3.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libiconv@1.18 build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libsigsegv@2.14 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^mpfr@4.2.1 build_system=autotools libs:=shared,static patches:=3ec29a6 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^autoconf-archive@2023.02.20 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]              ^texinfo@7.2~xs build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^libxml2@2.13.5~http+pic~python+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^pigz@2.8 build_system=makefile platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^zstd@1.5.7+programs build_system=makefile compression:=none libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^xz@5.6.3+pic build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]      ^cmake@3.31.9~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^compiler-wrapper@1.0 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^curl@8.17.0~gssapi~ldap~libidn2~librtmp~libssh~libssh2+nghttp2 build_system=autotools libs:=shared,static tls:=openssl platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^nghttp2@1.67.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^openssl@3.6.0~docs+shared build_system=generic certs=mozilla platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^ca-certificates-mozilla@2025-08-12 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^gcc-runtime@13.3.0 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[e]          ^glibc@2.39 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^ncurses@6.5-20250705~symlinks+termlib abi=none build_system=autotools patches:=7a351bc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^compiler-wrapper@1.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[e]      ^gcc@13.3.0~binutils+bootstrap~graphite~mold~nvptx~piclibs~profiled~strip build_system=autotools build_type=RelWithDebInfo languages:='c,c++,fortran' platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]      ^gcc-runtime@13.3.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]      ^ginkgo@1.9.0~cuda~develtools~full_optimizations+half_precision~hwloc~ipo~mpi+openmp~rocm~sde+shared~sycl build_system=cmake build_type=Release commit=20cfd68795f58078898da9890baa311b46845a8b generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[e]      ^glibc@2.39 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]      ^gmake@4.4.1~guile build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^gmsh@4.13.1+alglib~cairo+cgns+compression~eigen~external+fltk+gmp~hdf5~ipo+med+metis+mmg~mpi+netgen~oce+opencascade~openmp~petsc~privateapi+shared~slepc~tetgen+voropp build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^cgns@4.5.0~base_scope~fortran+hdf5~int64~ipo~legacy~mem_debug+mpi~pic+scoping+shared~static~testing~tools build_system=cmake build_type=Release generator=make patches:=0ecd9e4 platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^fltk@1.3.7+gl+shared~xft build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^libx11@1.8.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libxcb@1.17.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libpthread-stubs@0.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxau@1.0.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxdmcp@1.1.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^python@3.14.2+bz2+ctypes+dbm~debug~freethreading+libxml2+lzma~optimizations+pic+pyexpat+pythoncmd+readline+shared+sqlite3+ssl~tkinter+uuid+zlib+zstd build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                          ^libffi@3.5.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                          ^sqlite@3.50.4+column_metadata+fts+rtree build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^xcb-proto@1.17.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                          ^python-venv@1.0 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^xtrans@1.6.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^freetype@2.13.2+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^glx@1.4 build_system=bundle platform=linux os=ubuntu24.04 target=cascadelake
+[+]              ^mesa@25.0.5+glx+llvm+opengl~opengles+osmesa~strip build_system=meson buildtype=release default_library:=shared platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                  ^bison@3.8.2~color build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^flex@2.6.3+lex~nls build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^bison@3.8.2~color build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^glproto@1.4.17 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libunwind@1.8.3~block_signals~conservative_checks~cxx_exceptions~debug~debug_frame+docs~pic+tests+weak_backtrace~xz~zlib build_system=autotools components:=none libs:=shared,static patches:=4562c23 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^libxshmfence@1.3.3 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^llvm@17.0.6+clang~cuda~flang+gold~ipo+libomptarget~libomptarget_debug~link_llvm_dylib+lld+lldb+llvm_dylib+lua~mlir+polly~python~split_dwarf~z3~zstd build_system=cmake build_type=Release compiler-rt=runtime generator=ninja libcxx=runtime libunwind=runtime openmp=runtime shlib_symbol_version=none targets:=all version_suffix=none platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                      ^binutils@2.44~debuginfod~gas+gold~gprofng+headers~interwork+ld~libiberty~lto~nls~pgo+plugins build_system=autotools compress_debug_sections=zlib libs:=shared,static platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                      ^hwloc@2.11.1~cairo~cuda~gl~level_zero~libudev+libxml2~nvml~opencl+pci~rocm build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                      ^libedit@3.1-20240808 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^lua@5.3.6+shared build_system=makefile fetcher=curl platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                          ^unzip@6.0 build_system=makefile patches:=179330d,24582ff,251d575,3371314,44599c8,47e9def,4e5a081,59c0983,64f6498,74bc961,7d8e5c7,81ca46c,881d2ed,aced0f2,b6f64d7,b7a14c3,c9a863e,ee9e260,f6f6236,f88b9d4,fde8f9d platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^perl-data-dumper@2.173 build_system=perl platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^swig@4.1.1 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                          ^pcre2@10.44~jit+multibyte+pic build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^meson@1.7.0 build_system=python_pip patches:=0f0b1bd platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-pip@25.1.1 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-setuptools@80.9.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-wheel@0.45.1 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^python-venv@1.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                  ^ninja@1.13.0+re2c build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^re2c@3.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^py-mako@1.2.4 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-markupsafe@2.1.3 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]                  ^py-packaging@25.0 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-flit-core@3.12.0 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                  ^py-pyyaml@6.0.2+libyaml build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^libyaml@0.2.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^py-cython@3.0.12 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                  ^xrandr@1.5.3 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxrandr@1.5.4 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^renderproto@0.11.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxrender@0.9.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^randrproto@1.5.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^libjpeg-turbo@3.0.4~ipo~jpeg8~partial_decoder+pic build_system=cmake build_type=Release generator=make libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^nasm@2.16.03 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^libpng@1.6.47~ipo~pic build_system=cmake build_type=Release generator=make libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^med@5.0.0+api23~doc~fortran~ipo+mpi~python~shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^mesa-glu@9.0.2 build_system=autotools patches:=3d03e55 platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^mmg@5.8.0~doc~elas~ipo~private_headers+scotch+shared~vtk build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]              ^scotch@7.0.7+compression~esmumps~int64~ipo~metis+mpi~mpi_thread~noarch+shared+threads build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]                  ^flex@2.6.4+lex~nls build_system=autotools patches:=f8b85a0 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^help2man@1.49.3 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]      ^gsl@2.8~external-cblas+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^gmake@4.4.1~guile build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[e]          ^intel-oneapi-compilers@2025.2.1~amd+envmods~nvidia build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^intel-oneapi-runtime@2025.2.1 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]      ^hdf5@1.12.3~cxx+fortran+hl~ipo~java+mpi+shared~szip~threadsafe+tools api=default build_system=cmake build_type=Release generator=make patches:=f42732a platform=linux os=ubuntu24.04 target=cascadelake %c,fortran=gcc@13.3.0
+[+]      ^intel-oneapi-tbb@2022.3.0+envmods build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]      ^kokkos@4.6.02~aggressive_vectorization~cmake_lang~compiler_warnings+complex_align~cuda~debug~debug_bounds_check~debug_dualview_modify_check~deprecated_code~examples~hip_relocatable_device_code~hpx~hpx_async_dispatch~hwloc~ipo~memkind~numactl~openmp~openmptarget~pic~rocm+serial+shared~sycl~tests~threads~tuning~wrapper build_system=cmake build_type=Release cxxstd=17 generator=make intel_gpu_arch=none platform=linux os=ubuntu24.04 target=x86_64_v3 %cxx=oneapi@2025.2.1
+[+]          ^cmake@3.25.3~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release patches:=dbc3892,fdea723 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^curl@8.15.0~gssapi~ldap~libidn2~librtmp~libssh~libssh2+nghttp2 build_system=autotools libs:=shared,static tls:=openssl platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^nghttp2@1.67.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^openssl@3.6.0~docs+shared build_system=generic certs=mozilla platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^ncurses@6.5-20250705~symlinks+termlib abi=none build_system=autotools patches:=7a351bc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^zlib-ng@2.2.4+compat+new_strategies+opt+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]      ^metis@5.1.0~gdb~int64~ipo~no_warning~real64+shared build_system=cmake build_type=Release generator=make patches:=4991da9,93a7903,b1225da platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^mpich@4.3.2~argobots~cuda+fortran~hwloc+hydra~level_zero+libxml2+pci~rocm+romio~slurm~vci~verbs~wrapperrpath~xpmem build_system=autotools datatype-engine=auto device=ch4 netmod=ofi pmi=default platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx,fortran=gcc@13.3.0
+[+]          ^findutils@4.10.0 build_system=autotools patches:=440b954 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^pigz@2.8 build_system=makefile platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^libfabric@2.4.0~asan~cuda~debug~kdreg~level_zero~lsan~rocm~tsan~ubsan~uring build_system=autotools fabrics:=sockets,tcp,udp platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^libpciaccess@0.17 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^util-macros@1.20.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^libxml2@2.13.5~http+pic~python+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libiconv@1.18 build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^yaksa@0.4~cuda~level_zero~rocm build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^autoconf@2.72 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]              ^automake@1.16.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libtool@2.4.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^python@3.14.2+bz2+ctypes+dbm~debug~freethreading+libxml2+lzma~optimizations+pic+pyexpat+pythoncmd+readline+shared+sqlite3+ssl~tkinter+uuid+zlib+zstd build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^muparser@2.3.4~ipo~openmp+samples+shared~wide_char build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^cmake@3.31.9~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^curl@8.15.0~gssapi~ldap~libidn2~librtmp~libssh~libssh2+nghttp2 build_system=autotools libs:=shared,static tls:=openssl platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^zlib-ng@2.2.4+compat+new_strategies+opt+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^netlib-scalapack@2.2.2~ipo~pic+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,fortran=gcc@13.3.0
+[+]      ^openblas@0.3.30~bignuma~consistent_fpcsr+dynamic_dispatch+fortran~ilp64+locking+pic+shared build_system=makefile symbol_suffix=none threads=none platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx,fortran=gcc@13.3.0
+[+]      ^opencascade@7.8.1+application_framework+data_exchange+draw~ffmpeg~freeimage~freetype~ipo+modeling_algorithms+modeling_data~rapidjson~tbb~tk+visualization~vtk build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^libxext@1.3.6 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^pkgconf@2.5.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^util-macros@1.20.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]              ^xextproto@7.3.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^xproto@7.0.31 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^libxi@1.7.10 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]              ^fixesproto@5.0 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake
+[+]              ^inputproto@2.3.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libxfixes@5.0.3 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libxmu@1.2.1 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libxt@1.3.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^kbproto@1.0.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libice@1.1.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libsm@1.2.6 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^tcl@8.6.12 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]      ^p4est@2.8.7+mpi~openmp build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libtool@2.4.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^findutils@4.10.0 build_system=autotools patches:=440b954 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^petsc@3.23.4~X~batch~cgns~complex~cuda~debug+double+examples~exodusii~fftw+fortran~giflib+hdf5~hpddm~hwloc+hypre~int64~jpeg~knl~kokkos~libpng~libyaml~memkind+metis~mkl-pardiso~mmg~moab~mpfr+mpi~mumps~openmp~p4est~parmmg~ptscotch~random123~rocm~saws~scalapack+shared~strumpack~suite-sparse+superlu-dist~sycl~tetgen~trilinos~valgrind~zoltan build_system=generic clanguage=C memalign=none platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^diffutils@3.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^hypre@2.33.0~caliper~complex~cuda~debug+fortran~gptune~gpu-aware-mpi~gpu-profiling~int64~internal-superlu+lapack~magma~mixedint+mpi~openmp~rocm+shared~superlu-dist~sycl~umpire~unified-memory build_system=autotools precision=double platform=linux os=ubuntu24.04 target=cascadelake %c,fortran=gcc@13.3.0
+[+]          ^parmetis@4.0.3~gdb~int64~ipo+shared build_system=cmake build_type=Release generator=make patches:=4f89253,50ed208,704b84f platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^python@3.13.5+bz2+ctypes+dbm~debug+libxml2+lzma~optimizations+pic+pyexpat+pythoncmd+readline+shared+sqlite3+ssl~tkinter+uuid+zlib build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^gdbm@1.25 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libffi@3.5.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^readline@8.3 build_system=autotools patches:=21f0a03 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^util-linux-uuid@2.41 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^superlu-dist@9.1.0~cuda~int64~ipo~openmp+parmetis~rocm+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^slepc@3.23.2+arpack~blopex~cuda~hpddm~rocm build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^suite-sparse@7.8.3~cuda~graphblas~openmp+pic build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^m4@1.4.20+sigsegv build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^libsigsegv@2.14 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^sundials@6.7.0+ARKODE+CVODE+CVODES+IDA+IDAS+KINSOL~cuda+examples+examples-install~f2003~fcmix+generic-math~ginkgo~hypre~int64~ipo~klu~kokkos~kokkos-kernels~lapack~magma~monitoring+mpi~openmp~petsc~profiling~pthread~raja~rocm+shared+static~superlu-dist~superlu-mt~sycl~trilinos build_system=cmake build_type=Release cstd=99 cxxstd=14 generator=make logging-level=2 logging-mpi=OFF precision=double platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^symengine@0.9.0~boostmp~flint~ipo~llvm+mpc+mpfr~openmp~piranha+shared+thread_safe build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^cereal@1.3.2~ipo build_system=cmake build_type=Release generator=make patches:=2dfa0bf platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^mpc@1.3.1 build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]      ^taskflow@3.7.0~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^vtk@9.5.0~examples~ffmpeg~ipo+mpi+opengl2~python~qt~xdmf build_system=cmake build_type=Release generator=make patches:=2d38712,ff9dce4 platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^double-conversion@3.3.0~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^expat@2.7.3+libbsd build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^libbsd@0.12.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libmd@1.1.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^gl2ps@1.4.2~doc~ipo+png+zlib build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^glew@2.2.0~ipo build_system=cmake build_type=Release generator=make patches:=7992e52,e65236d platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^jsoncpp@1.9.6~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %cxx=gcc@13.3.0
+[+]          ^libogg@1.3.6 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libtheora@1.2.0~doc~examples build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libtiff@4.7.0+ccitt~ipo~jbig+jpeg~jpeg12~lerc~libdeflate+logluv~lzma+lzw+next~old-jpeg~opengl+packbits~pic~pixarlog+shared+thunder~webp+zlib~zstd build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^lz4@1.10.0+pic build_system=makefile libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^netcdf-c@4.9.2+blosc~byterange~dap~fsync~hdf4~jna~logging+mpi~nczarr_zip+optimize+parallel-netcdf+pic+shared+szip+zstd build_system=autotools patches:=0161eb8 platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]              ^c-blosc@1.21.6+avx2~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                  ^snappy@1.2.1~ipo+pic+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^libaec@1.1.4~ipo+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^parallel-netcdf@1.14.0~burstbuffer+cxx~examples+fortran+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^nlohmann-json@3.12.0~ipo+multiple_headers build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^cmake@3.31.9~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]          ^proj@9.4.1+curl~ipo~pic+shared+tiff build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^pugixml@1.14~ipo+pic+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %cxx=gcc@13.3.0
+[+]          ^seacas@2024-06-27~adios2+applications+cgns~faodel+fortran~ipo+legacy~libcatalyst+matio~metis+mpi~pamgen+shared+tests~thread_safe+x11~zlib build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]              ^catch2@3.8.0~ipo+pic~shared build_system=cmake build_type=Release cxxstd=17 generator=make platform=linux os=ubuntu24.04 target=cascadelake %cxx=gcc@13.3.0
+[+]              ^fmt@10.2.1~ipo+pic~shared build_system=cmake build_type=Release cxxstd=11 generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^matio@1.5.26+hdf5+shared+zlib build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]              ^parallel@20240822 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake
+[+]          ^sqlite@3.50.4+column_metadata+fts+rtree build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^utf8cpp@4.0.6~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]      ^zlib-ng@2.2.4+compat~new_strategies+opt+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+
+
+===== HASH qnycdjr =====
+[+]  dealii@9.6.2+adol-c~arborx+arpack+assimp+cgal~complex~cuda~doc+examples+examples_compile+ginkgo+gmsh+gsl+hdf5~int64~ipo+kokkos+metis+mpi+muparser~nanoflann~netcdf~oce+opencascade~optflags+p4est+petsc+platform-introspection~python+scalapack+simplex+slepc+sundials+symengine+taskflow+threads~trilinos+vtk build_system=cmake build_type=DebugRelease cxxstd=17 generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^adol-c@2.7.2~advanced_branching+atrig_erf~boost+doc+examples~openmp~sparse+stdczero+traceless_refcounting build_system=autotools patches:=715b878 platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]      ^arpack-ng@3.9.1~icb~ipo+mpi+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^assimp@5.4.3~ipo+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^pkgconf@2.5.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^boost@1.88.0+atomic~charconv+chrono~clanglibcpp~cobalt+container~context~contract~coroutine+date_time~debug+exception~fiber+filesystem+graph~graph_parallel+icu+iostreams~json+locale+log+math~mpi~mqtt5+multithreaded~nowide~numpy~pic+program_options~python+random+regex+serialization+shared~signals2~singlethreaded~stacktrace+system~taggedlayout+test+thread+timer~type_erasure~url~versionedlayout+wave build_system=generic cxxstd=17 patches:=a440f96 visibility=hidden platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^bzip2@1.0.8~debug~pic+shared build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^diffutils@3.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^icu4c@76.1 build_system=autotools cxxstd=17 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^autoconf@2.72 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^automake@1.16.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libtool@2.4.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^findutils@4.10.0 build_system=autotools patches:=440b954 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^python@3.14.2+bz2+ctypes+dbm~debug~freethreading+libxml2+lzma~optimizations+pic+pyexpat+pythoncmd+readline+shared+sqlite3+ssl~tkinter+uuid+zlib+zstd build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^expat@2.7.3+libbsd build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^libbsd@0.12.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                          ^libmd@1.1.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^libxml2@2.13.5~http+pic~python+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                          ^pigz@2.8 build_system=makefile platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^openssl@3.6.0~docs+shared build_system=generic certs=mozilla platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^sqlite@3.50.4+column_metadata+fts+rtree build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^util-linux-uuid@2.41 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^zlib-ng@2.2.4+compat+new_strategies+opt+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^xz@5.6.3~pic build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^zstd@1.5.7+programs build_system=makefile compression:=none libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^cgal@5.6~core~demos+eigen~imageio~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^eigen@5.0.1~ipo~nightly~rocm build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx,fortran=gcc@13.3.0
+[+]              ^cmake@3.31.9~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^curl@8.15.0~gssapi~ldap~libidn2~librtmp~libssh~libssh2+nghttp2 build_system=autotools libs:=shared,static tls:=openssl platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^gmp@6.3.0+cxx build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^autoconf@2.72 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^berkeley-db@18.1.40+cxx~docs+stl build_system=autotools patches:=26090f4,b231fcc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^bzip2@1.0.8~debug~pic+shared build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^gdbm@1.25 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^readline@8.3 build_system=autotools patches:=21f0a03 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^automake@1.16.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libtool@2.4.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^findutils@4.10.0 build_system=autotools patches:=440b954 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^m4@1.4.20+sigsegv build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^diffutils@3.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libiconv@1.18 build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libsigsegv@2.14 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^mpfr@4.2.1 build_system=autotools libs:=shared,static patches:=3ec29a6 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^autoconf-archive@2023.02.20 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]              ^texinfo@7.2~xs build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^libxml2@2.13.5~http+pic~python+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^pigz@2.8 build_system=makefile platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^zstd@1.5.7+programs build_system=makefile compression:=none libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^xz@5.6.3+pic build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]      ^cmake@3.31.9~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^compiler-wrapper@1.0 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^curl@8.17.0~gssapi~ldap~libidn2~librtmp~libssh~libssh2+nghttp2 build_system=autotools libs:=shared,static tls:=openssl platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^nghttp2@1.67.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^openssl@3.6.0~docs+shared build_system=generic certs=mozilla platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^ca-certificates-mozilla@2025-08-12 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^gcc-runtime@13.3.0 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[e]          ^glibc@2.39 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^ncurses@6.5-20250705~symlinks+termlib abi=none build_system=autotools patches:=7a351bc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^compiler-wrapper@1.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[e]      ^gcc@13.3.0~binutils+bootstrap~graphite~mold~nvptx~piclibs~profiled~strip build_system=autotools build_type=RelWithDebInfo languages:='c,c++,fortran' platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]      ^gcc-runtime@13.3.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]      ^ginkgo@1.9.0~cuda~develtools~full_optimizations+half_precision~hwloc~ipo~mpi+openmp~rocm~sde+shared~sycl build_system=cmake build_type=Release commit=20cfd68795f58078898da9890baa311b46845a8b generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[e]      ^glibc@2.39 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]      ^gmake@4.4.1~guile build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^gmsh@4.13.1+alglib~cairo+cgns+compression~eigen~external+fltk+gmp~hdf5~ipo+med+metis+mmg~mpi+netgen~oce+opencascade~openmp~petsc~privateapi+shared~slepc~tetgen+voropp build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^cgns@4.5.0~base_scope~fortran+hdf5~int64~ipo~legacy~mem_debug+mpi~pic+scoping+shared~static~testing~tools build_system=cmake build_type=Release generator=make patches:=0ecd9e4 platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^fltk@1.3.7+gl+shared~xft build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^libx11@1.8.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libxcb@1.17.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libpthread-stubs@0.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxau@1.0.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxdmcp@1.1.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^python@3.14.2+bz2+ctypes+dbm~debug~freethreading+libxml2+lzma~optimizations+pic+pyexpat+pythoncmd+readline+shared+sqlite3+ssl~tkinter+uuid+zlib+zstd build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                          ^libffi@3.5.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                          ^sqlite@3.50.4+column_metadata+fts+rtree build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^xcb-proto@1.17.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                          ^python-venv@1.0 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^xtrans@1.6.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^freetype@2.13.2+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^glx@1.4 build_system=bundle platform=linux os=ubuntu24.04 target=cascadelake
+[+]              ^mesa@25.0.5+glx+llvm+opengl~opengles+osmesa~strip build_system=meson buildtype=release default_library:=shared platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                  ^bison@3.8.2~color build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^flex@2.6.3+lex~nls build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^bison@3.8.2~color build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^glproto@1.4.17 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libunwind@1.8.3~block_signals~conservative_checks~cxx_exceptions~debug~debug_frame+docs~pic+tests+weak_backtrace~xz~zlib build_system=autotools components:=none libs:=shared,static patches:=4562c23 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^libxshmfence@1.3.3 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^llvm@17.0.6+clang~cuda~flang+gold~ipo+libomptarget~libomptarget_debug~link_llvm_dylib+lld+lldb+llvm_dylib+lua~mlir+polly~python~split_dwarf~z3~zstd build_system=cmake build_type=Release compiler-rt=runtime generator=ninja libcxx=runtime libunwind=runtime openmp=runtime shlib_symbol_version=none targets:=all version_suffix=none platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                      ^binutils@2.44~debuginfod~gas+gold~gprofng+headers~interwork+ld~libiberty~lto~nls~pgo+plugins build_system=autotools compress_debug_sections=zlib libs:=shared,static platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                      ^lua@5.3.6+shared build_system=makefile fetcher=curl platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                          ^unzip@6.0 build_system=makefile patches:=179330d,24582ff,251d575,3371314,44599c8,47e9def,4e5a081,59c0983,64f6498,74bc961,7d8e5c7,81ca46c,881d2ed,aced0f2,b6f64d7,b7a14c3,c9a863e,ee9e260,f6f6236,f88b9d4,fde8f9d platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^perl-data-dumper@2.173 build_system=perl platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^swig@4.1.1 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                          ^pcre2@10.44~jit+multibyte+pic build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^meson@1.7.0 build_system=python_pip patches:=0f0b1bd platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-pip@25.1.1 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-setuptools@80.9.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-wheel@0.45.1 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^python-venv@1.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]                  ^ninja@1.13.0+re2c build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^re2c@3.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^py-mako@1.2.4 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-markupsafe@2.1.3 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]                  ^py-packaging@25.0 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^py-flit-core@3.12.0 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                  ^py-pyyaml@6.0.2+libyaml build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake
+[+]                      ^libyaml@0.2.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^py-cython@3.0.12 build_system=python_pip platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                  ^xrandr@1.5.3 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxrandr@1.5.4 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                          ^renderproto@0.11.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^libxrender@0.9.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                      ^randrproto@1.5.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^libjpeg-turbo@3.0.4~ipo~jpeg8~partial_decoder+pic build_system=cmake build_type=Release generator=make libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^nasm@2.16.03 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^libpng@1.6.47~ipo~pic build_system=cmake build_type=Release generator=make libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^med@5.0.0+api23~doc~fortran~ipo+mpi~python~shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^mesa-glu@9.0.2 build_system=autotools patches:=3d03e55 platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^mmg@5.8.0~doc~elas~ipo~private_headers+scotch+shared~vtk build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]              ^scotch@7.0.7+compression~esmumps~int64~ipo~metis+mpi~mpi_thread~noarch+shared+threads build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]                  ^flex@2.6.4+lex~nls build_system=autotools patches:=f8b85a0 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                      ^help2man@1.49.3 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]      ^gsl@2.8~external-cblas+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^gmake@4.4.1~guile build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[e]          ^intel-oneapi-compilers@2025.2.1~amd+envmods~nvidia build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^intel-oneapi-runtime@2025.2.1 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]      ^hdf5@1.12.3~cxx+fortran+hl~ipo~java+mpi+shared~szip~threadsafe+tools api=default build_system=cmake build_type=Release generator=make patches:=f42732a platform=linux os=ubuntu24.04 target=cascadelake %c,fortran=gcc@13.3.0
+[+]          ^pkgconf@2.5.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]      ^intel-oneapi-tbb@2022.3.0+envmods build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]      ^kokkos@4.6.02~aggressive_vectorization~cmake_lang~compiler_warnings+complex_align~cuda~debug~debug_bounds_check~debug_dualview_modify_check~deprecated_code~examples~hip_relocatable_device_code~hpx~hpx_async_dispatch~hwloc~ipo~memkind~numactl~openmp~openmptarget~pic~rocm+serial+shared~sycl~tests~threads~tuning~wrapper build_system=cmake build_type=Release cxxstd=17 generator=make intel_gpu_arch=none platform=linux os=ubuntu24.04 target=x86_64_v3 %cxx=oneapi@2025.2.1
+[+]          ^cmake@3.25.3~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release patches:=dbc3892,fdea723 platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^curl@8.15.0~gssapi~ldap~libidn2~librtmp~libssh~libssh2+nghttp2 build_system=autotools libs:=shared,static tls:=openssl platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^nghttp2@1.67.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]                  ^openssl@3.6.0~docs+shared build_system=generic certs=mozilla platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^ncurses@6.5-20250705~symlinks+termlib abi=none build_system=autotools patches:=7a351bc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^zlib-ng@2.2.4+compat+new_strategies+opt+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]      ^metis@5.1.0~gdb~int64~ipo~no_warning~real64+shared build_system=cmake build_type=Release generator=make patches:=4991da9,93a7903,b1225da platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]      ^muparser@2.3.4~ipo~openmp+samples+shared~wide_char build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^cmake@3.31.11~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^curl@8.17.0~gssapi~ldap~libidn2~librtmp~libssh~libssh2+nghttp2 build_system=autotools libs:=shared,static tls:=openssl platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^nghttp2@1.67.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^openssl@3.6.0~docs+shared build_system=generic certs=mozilla platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                          ^berkeley-db@18.1.40+cxx~docs+stl build_system=autotools patches:=26090f4,b231fcc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                          ^gdbm@1.25 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                              ^readline@8.3 build_system=autotools patches:=21f0a03 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^pkgconf@2.5.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^ncurses@6.5-20250705~symlinks+termlib abi=none build_system=autotools patches:=7a351bc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^zlib-ng@2.3.2+compat+new_strategies+opt+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^compiler-wrapper@1.0 build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^gmake@4.4.1~guile build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^netlib-scalapack@2.2.2~ipo~pic+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,fortran=gcc@13.3.0
+[+]      ^openblas@0.3.30~bignuma~consistent_fpcsr+dynamic_dispatch+fortran~ilp64+locking+pic+shared build_system=makefile symbol_suffix=none threads=none platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx,fortran=gcc@13.3.0
+[+]      ^opencascade@7.8.1+application_framework+data_exchange+draw~ffmpeg~freeimage~freetype~ipo+modeling_algorithms+modeling_data~rapidjson~tbb~tk+visualization~vtk build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^libxext@1.3.6 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^util-macros@1.20.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]              ^xextproto@7.3.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^xproto@7.0.31 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^libxi@1.7.10 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]              ^fixesproto@5.0 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake
+[+]              ^inputproto@2.3.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libxfixes@5.0.3 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libxmu@1.2.1 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libxt@1.3.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^kbproto@1.0.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libice@1.1.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]              ^libsm@1.2.6 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^tcl@8.6.12 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]      ^openmpi@5.0.8+atomics~cuda~debug+fortran~gpfs~internal-hwloc~internal-libevent~internal-pmix~ipv6~java~lustre~memchecker~openshmem~rocm~romio+rsh~static~two_level_namespace+vt+wrapper-rpath build_system=autotools fabrics:=none romio-filesystem:=none schedulers:=none platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^autoconf@2.72 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^automake@1.16.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^hwloc@2.11.1~cairo~cuda~gl~level_zero~libudev+libxml2~nvml~opencl+pci~rocm build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^libpciaccess@0.17 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^util-macros@1.20.1 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]          ^libevent@2.1.12+openssl build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libtool@2.4.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^findutils@4.10.0 build_system=autotools patches:=440b954 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^bzip2@1.0.8~debug~pic+shared build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^libiconv@1.18 build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^libxml2@2.13.5~http+pic~python+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                          ^pigz@2.8 build_system=makefile platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                          ^zstd@1.5.7+programs build_system=makefile compression:=none libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                      ^xz@5.6.3~pic build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^m4@1.4.20+sigsegv build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^diffutils@3.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^libsigsegv@2.14 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^numactl@2.0.19 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^autoconf@2.72 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3
+[+]                  ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^bzip2@1.0.8~debug~pic+shared build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^automake@1.16.5 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libtool@2.4.7 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                  ^findutils@4.10.0 build_system=autotools patches:=440b954 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                          ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^m4@1.4.20+sigsegv build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^openssh@9.9p1+gssapi build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^gcc-runtime@13.3.0 build_system=generic platform=linux os=ubuntu24.04 target=cascadelake
+[+]              ^krb5@1.21.3+shared build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^libedit@3.1-20240808 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libxcrypt@4.4.38~obsolete_api build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^perl@5.42.0+cpanm+opcode+open+shared+threads build_system=generic platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^berkeley-db@18.1.40+cxx~docs+stl build_system=autotools patches:=26090f4,b231fcc platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^gdbm@1.25 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^pmix@5.0.5~munge~python build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]      ^p4est@2.8.7+mpi~openmp build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]      ^petsc@3.23.4~X~batch~cgns~complex~cuda~debug+double+examples~exodusii~fftw+fortran~giflib+hdf5~hpddm~hwloc+hypre~int64~jpeg~knl~kokkos~libpng~libyaml~memkind+metis~mkl-pardiso~mmg~moab~mpfr+mpi~mumps~openmp~p4est~parmmg~ptscotch~random123~rocm~saws~scalapack+shared~strumpack~suite-sparse+superlu-dist~sycl~tetgen~trilinos~valgrind~zoltan build_system=generic clanguage=C memalign=none platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^diffutils@3.12 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libiconv@1.18 build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^hypre@2.33.0~caliper~complex~cuda~debug+fortran~gptune~gpu-aware-mpi~gpu-profiling~int64~internal-superlu+lapack~magma~mixedint+mpi~openmp~rocm+shared~superlu-dist~sycl~umpire~unified-memory build_system=autotools precision=double platform=linux os=ubuntu24.04 target=cascadelake %c,fortran=gcc@13.3.0
+[+]          ^parmetis@4.0.3~gdb~int64~ipo+shared build_system=cmake build_type=Release generator=make patches:=4f89253,50ed208,704b84f platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^python@3.13.5+bz2+ctypes+dbm~debug+libxml2+lzma~optimizations+pic+pyexpat+pythoncmd+readline+shared+sqlite3+ssl~tkinter+uuid+zlib build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^gettext@0.23.1+bzip2+curses+git~libunistring+libxml2+pic+shared+tar+xz build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]                  ^tar@1.35 build_system=autotools zip=pigz platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]                      ^pigz@2.8 build_system=makefile platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^libffi@3.5.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^readline@8.3 build_system=autotools patches:=21f0a03 platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]              ^util-linux-uuid@2.41 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^superlu-dist@9.1.0~cuda~int64~ipo~openmp+parmetis~rocm+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^slepc@3.23.2+arpack~blopex~cuda~hpddm~rocm build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^suite-sparse@7.8.3~cuda~graphblas~openmp+pic build_system=generic platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^m4@1.4.20+sigsegv build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]              ^libsigsegv@2.14 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]      ^sundials@6.7.0+ARKODE+CVODE+CVODES+IDA+IDAS+KINSOL~cuda+examples+examples-install~f2003~fcmix+generic-math~ginkgo~hypre~int64~ipo~klu~kokkos~kokkos-kernels~lapack~magma~monitoring+mpi~openmp~petsc~profiling~pthread~raja~rocm+shared+static~superlu-dist~superlu-mt~sycl~trilinos build_system=cmake build_type=Release cstd=99 cxxstd=14 generator=make logging-level=2 logging-mpi=OFF precision=double platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^symengine@0.9.0~boostmp~flint~ipo~llvm+mpc+mpfr~openmp~piranha+shared+thread_safe build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^cereal@1.3.2~ipo build_system=cmake build_type=Release generator=make patches:=2dfa0bf platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^mpc@1.3.1 build_system=autotools libs:=shared,static platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]      ^taskflow@3.7.0~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]      ^vtk@9.5.0~examples~ffmpeg~ipo+mpi+opengl2~python~qt~xdmf build_system=cmake build_type=Release generator=make patches:=2d38712,ff9dce4 platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^double-conversion@3.3.0~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^expat@2.7.3+libbsd build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^libbsd@0.12.2 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]                  ^libmd@1.1.0 build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=oneapi@2025.2.1
+[+]          ^gl2ps@1.4.2~doc~ipo+png+zlib build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^glew@2.2.0~ipo build_system=cmake build_type=Release generator=make patches:=7992e52,e65236d platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^jsoncpp@1.9.6~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %cxx=gcc@13.3.0
+[+]          ^libogg@1.3.6 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libtheora@1.2.0~doc~examples build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]          ^libtiff@4.7.0+ccitt~ipo~jbig+jpeg~jpeg12~lerc~libdeflate+logluv~lzma+lzw+next~old-jpeg~opengl+packbits~pic~pixarlog+shared+thunder~webp+zlib~zstd build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^libxml2@2.13.5~http+pic~python+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^lz4@1.10.0+pic build_system=makefile libs:=shared,static platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+[+]          ^netcdf-c@4.9.2+blosc~byterange~dap~fsync~hdf4~jna~logging+mpi~nczarr_zip+optimize+parallel-netcdf+pic+shared+szip+zstd build_system=autotools patches:=0161eb8 platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]              ^c-blosc@1.21.6+avx2~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]                  ^snappy@1.2.1~ipo+pic+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^libaec@1.1.4~ipo+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^parallel-netcdf@1.14.0~burstbuffer+cxx~examples+fortran+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]          ^nlohmann-json@3.12.0~ipo+multiple_headers build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]              ^cmake@3.31.9~doc+ncurses+ownlibs~qtgui build_system=generic build_type=Release platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=oneapi@2025.2.1
+[+]          ^proj@9.4.1+curl~ipo~pic+shared+tiff build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]          ^pugixml@1.14~ipo+pic+shared build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %cxx=gcc@13.3.0
+[+]          ^seacas@2024-06-27~adios2+applications+cgns~faodel+fortran~ipo+legacy~libcatalyst+matio~metis+mpi~pamgen+shared+tests~thread_safe+x11~zlib build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx,fortran=gcc@13.3.0
+[+]              ^catch2@3.8.0~ipo+pic~shared build_system=cmake build_type=Release cxxstd=17 generator=make platform=linux os=ubuntu24.04 target=cascadelake %cxx=gcc@13.3.0
+[+]              ^fmt@10.2.1~ipo+pic~shared build_system=cmake build_type=Release cxxstd=11 generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]              ^matio@1.5.26+hdf5+shared+zlib build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake %c=gcc@13.3.0
+[+]              ^parallel@20240822 build_system=autotools platform=linux os=ubuntu24.04 target=cascadelake
+[+]          ^sqlite@3.50.4+column_metadata+fts+rtree build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c=gcc@13.3.0
+[+]          ^utf8cpp@4.0.6~ipo build_system=cmake build_type=Release generator=make platform=linux os=ubuntu24.04 target=cascadelake %c,cxx=gcc@13.3.0
+[+]      ^zlib-ng@2.2.4+compat~new_strategies+opt+pic+shared build_system=autotools platform=linux os=ubuntu24.04 target=x86_64_v3 %c,cxx=gcc@13.3.0
+
+
