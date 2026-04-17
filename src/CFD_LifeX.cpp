@@ -3164,6 +3164,11 @@ void CFD_LifeX::solve() {
         omega *= 0.5;
       }
 
+      // Effective omega actually applied to m_solution. When Armijo accepts
+      // inside the backtracking loop, omega holds the accepted value. When the
+      // best-omega fallback kicks in, we explicitly use best_omega.
+      double effective_omega = omega;
+
       // If no backtrack was accepted, use the best omega found
       if (!accepted) {
         if (best_residual < prev_residual_norm) {
@@ -3172,6 +3177,7 @@ void CFD_LifeX::solve() {
           assembleResidual();
           residual_norm = componentScaledNorm(m_system_rhs);
           accepted = true;
+          effective_omega = best_omega;
         } else {
           std::cerr << "[LifeX]   WARNING: line search could not reduce residual at step "
                     << time_step << " iteration " << (iteration + 1)
@@ -3193,7 +3199,7 @@ void CFD_LifeX::solve() {
                 << "  (raw L2 = " << residual_norm_l2_now << ")"
                 << "  |δU| = " << update_norm
                 << "  |δU|_∞ = " << update_norm_linf
-                << "  ω = " << omega << std::endl;
+                << "  ω = " << effective_omega << std::endl;
 
       if (m_debug_probes && is_critical_export_step(time_step)) {
         print_solution_stats(time_step, iteration + 1);
@@ -3217,6 +3223,24 @@ void CFD_LifeX::solve() {
           ptc_tau *= growth;
           ptc_tau = std::min(std::max(ptc_tau, 1.0e-12), 1.0e12);
         }
+
+        // Steady-mode dynamic PTC shrink: if the line search saturated on a tiny
+        // omega or the residual barely moved, the Newton direction is still too
+        // aggressive globally. Tighten the PTC damping so the next iteration
+        // produces a proportionally smaller step. The standard SER growth above
+        // remains active and will recover tau once healthy progress resumes.
+        if (m_steady_mode && ptc_residual_history_valid) {
+          const double drop_ratio = residual_norm / std::max(ptc_prev_residual, 1.0e-30);
+          const bool weak_line_search = (effective_omega < 0.1) || (drop_ratio > 0.99);
+          if (weak_line_search) {
+            const double tau_floor = std::max(m_ptc_tau_min, 1.0e-12);
+            ptc_tau = std::max(ptc_tau * 0.5, tau_floor);
+            std::cout << "[LifeX]   Steady PTC shrink: omega_eff = " << effective_omega
+                      << "  drop = " << drop_ratio
+                      << "  -> tau = " << ptc_tau << std::endl;
+          }
+        }
+
         ptc_prev_residual = std::max(residual_norm, 1.0e-30);
         ptc_residual_history_valid = true;
       }
