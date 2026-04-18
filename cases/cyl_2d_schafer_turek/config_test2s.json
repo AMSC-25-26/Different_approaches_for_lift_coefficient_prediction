@@ -1,0 +1,33 @@
+{
+    "Example fluid dynamics external flow": {
+        "Boundary conditions": {
+            "Inlet": {
+                "Ramp": {
+                    "Load time": "0.5"
+                }
+            }
+        }
+    },
+    "Fluid dynamics": {
+        "Mesh and space discretization": {
+            "Mesh type": "File",
+            "Element type": "Hex",
+            "Number of refinements": "0",
+            "File": {
+                "Filename": "/work/cases/cyl_2d_schafer_turek/mesh.msh",
+                "Scaling factor": "1"
+            }
+        },
+        "Non-linear solver": {
+            "Linearized": "true"
+        },
+        "Physical constants and models": {
+            "Density": "1e3",
+            "Viscosity": "1"
+        },
+        "Time solver": {
+            "Final time": "2.0",
+            "Time step": "1e-2"
+        }
+    }
+}

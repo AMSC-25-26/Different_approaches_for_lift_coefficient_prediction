@@ -1,0 +1,27 @@
+{
+    "Example fluid dynamics external flow": {
+        "Boundary conditions": {
+            "Inlet": {
+                "Ramp": {
+                    "Load time": "0.05"
+                }
+            }
+        }
+    },
+    "Fluid dynamics": {
+        "Mesh and space discretization": {
+            "Number of refinements": "1",
+            "Mesh type": "Channel with cylinder"
+        },
+        "Non-linear solver": {
+            "Linearized": "true"
+        },
+        "Physical constants and models": {
+            "Density": "1e3",
+            "Viscosity": "1"
+        },
+        "Time solver": {
+            "Final time": "0.1"
+        }
+    }
+}
