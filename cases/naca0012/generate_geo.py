@@ -150,11 +150,12 @@ with open(OUTPUT, "w") as f:
 
     # Physical groups (matching lifex defaults)
     f.write("// Physical groups\n")
-    f.write("Physical Curve(\"inlet\", 1)    = {5};\n")
-    f.write("Physical Curve(\"outlet\", 2)   = {3};\n")
-    f.write("Physical Curve(\"airfoil\", 3)  = {1};\n")
-    f.write("Physical Curve(\"walls\", 4)    = {2, 4};\n")
-    f.write("Physical Surface(\"fluid\", 5) = {1};\n\n")
+    f.write("Physical Curve(\"inlet\", 1)         = {5};\n")
+    f.write("Physical Curve(\"outlet\", 2)        = {3};\n")
+    f.write("Physical Curve(\"airfoil\", 3)       = {1};\n")
+    f.write("Physical Curve(\"farfield_top\", 4)  = {4};\n")
+    f.write("Physical Curve(\"farfield_bot\", 5)  = {2};\n")
+    f.write("Physical Surface(\"fluid\", 6)       = {1};\n\n")
 
     # Mesh format
     f.write("// Mesh generation\n")

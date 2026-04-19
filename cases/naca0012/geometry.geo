@@ -258,11 +258,12 @@ Field[4].FieldsList = {1, 3};
 Background Field = 4;
 
 // Physical groups
-Physical Curve("inlet", 1)    = {5};
-Physical Curve("outlet", 2)   = {3};
-Physical Curve("airfoil", 3)  = {1};
-Physical Curve("walls", 4)    = {2, 4};
-Physical Surface("fluid", 5) = {1};
+Physical Curve("inlet", 1)         = {5};
+Physical Curve("outlet", 2)        = {3};
+Physical Curve("airfoil", 3)       = {1};
+Physical Curve("farfield_top", 4)  = {4};
+Physical Curve("farfield_bot", 5)  = {2};
+Physical Surface("fluid", 6)       = {1};
 
 // Mesh generation
 Mesh.MshFileVersion = 2.2;
