@@ -1,0 +1,61 @@
+{
+    "Example fluid dynamics airfoil": {
+        "Boundary conditions": {
+            "Airfoil wall tag": "3",
+            "Inlet tag": "1",
+            "Outlet tag": "2",
+            "Farfield top tag": "4",
+            "Farfield bottom tag": "5",
+            "Obstacle characteristic length": "1.0",
+            "Freestream": {
+                "Time evolution": "Ramp",
+                "Space distribution": "Freestream",
+                "Ramp": {
+                    "Initial value": "0.0",
+                    "Final value": "1.0",
+                    "Start time": "0.0",
+                    "Load time": "2.0"
+                },
+                "Freestream": {
+                    "Angle of attack": "__AOA__"
+                }
+            }
+        },
+        "Aerodynamics coefficients": {
+            "Inlet velocity": "112.0",
+            "Obstacle characteristic surface area": "1.0",
+            "Output filename": "force.csv"
+        }
+    },
+    "Fluid dynamics": {
+        "Mesh and space discretization": {
+            "Mesh type": "File",
+            "Element type": "Hex",
+            "Number of refinements": "0",
+            "File": {
+                "Filename": "/work/cases/naca0012/mesh.msh",
+                "Scaling factor": "1"
+            }
+        },
+        "Non-linear solver": {
+            "Linearized": "false"
+        },
+        "Physical constants and models": {
+            "Density": "0.74",
+            "Viscosity": "1.62e-5"
+        },
+        "Stabilization and turbulence models": {
+            "Stabilization method": "SUPG-PSPG",
+            "Turbulence model": "VMS-LES"
+        },
+        "Time solver": {
+            "Final time": "20.0",
+            "Time step": "1e-4",
+            "BDF order": "2",
+            "Non-linearity treatment": "Implicit"
+        },
+        "Output": {
+            "Save output every n timesteps": "500"
+        }
+    }
+}

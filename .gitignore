@@ -10,3 +10,4 @@ output/
 containers/*.sif
 containers/archived_unused_sif/
 Agent/
+logs/
