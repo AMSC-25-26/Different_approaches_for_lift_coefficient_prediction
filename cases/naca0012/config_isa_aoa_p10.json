@@ -43,10 +43,7 @@
         "Linear solver": {
             "Maximum number of iterations": "20000",
             "Tolerance": "1e-4",
-            "Reduction": "1e-4",
-            "GMRES": {
-                "Maximum basis size": "20000"
-            }
+            "Reduction": "1e-4"
         },
         "Physical constants and models": {
             "Density": "0.74",
@@ -58,7 +55,7 @@
         },
         "Time solver": {
             "Final time": "8.0",
-            "Time step": "1e-4",
+            "Time step": "1e-3",
             "BDF order": "2",
             "Non-linearity treatment": "Implicit"
         },
