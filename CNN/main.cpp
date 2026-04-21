@@ -1,5 +1,6 @@
 #include "DenseLayer.hpp"
 #include "LeakyReLULayer.hpp"
+#include "Conv2DLayer.hpp"
 #include "AdamOptimizer.hpp"
 #include "Loss.hpp"
 #include "Tensor.hpp"
@@ -8,6 +9,63 @@
 #include <vector>
 #include <cassert>
 #include <cmath>
+
+void test_conv2d_layer_math() {
+    std::cout << "\n--- Testing Conv2DLayer Math (Forward & Backward) ---" << std::endl;
+
+    auto conv = std::make_shared<Conv2DLayer>(1, 1, 2, 1, 0);
+
+    float* w_ptr = conv->get_weights_and_grads().first;
+    w_ptr[0] = 1.0f; w_ptr[1] = 2.0f;
+    w_ptr[2] = 3.0f; w_ptr[3] = 4.0f;
+
+    float* b_ptr = conv->get_biases_and_grads().first;
+    b_ptr[0] = 0.0f;
+
+    auto input = std::make_shared<Tensor>(std::vector<size_t>{1, 1, 3, 3});
+    for (size_t i = 0; i < 9; ++i) {
+        (*input)[i] = static_cast<float>(i + 1);
+    }
+
+    auto output = conv->forward({input});
+    assert(output->get_shape().size() == 4);
+    assert(output->get_shape()[0] == 1 && output->get_shape()[1] == 1 &&
+           output->get_shape()[2] == 2 && output->get_shape()[3] == 2);
+
+    assert(std::abs((*output)[0] - 37.0f) < 1e-5f);
+    assert(std::abs((*output)[1] - 47.0f) < 1e-5f);
+    assert(std::abs((*output)[2] - 67.0f) < 1e-5f);
+    assert(std::abs((*output)[3] - 77.0f) < 1e-5f);
+
+    auto grad_output = std::make_shared<Tensor>(std::vector<size_t>{1, 1, 2, 2});
+    for (size_t i = 0; i < grad_output->size(); ++i) {
+        (*grad_output)[i] = 1.0f;
+    }
+
+    auto grads_input = conv->backward(grad_output);
+    auto dX = grads_input[0];
+
+    float* dw_ptr = conv->get_weights_and_grads().second;
+    float* db_grad_ptr = conv->get_biases_and_grads().second;
+
+    assert(std::abs(dw_ptr[0] - 12.0f) < 1e-5f);
+    assert(std::abs(dw_ptr[1] - 16.0f) < 1e-5f);
+    assert(std::abs(dw_ptr[2] - 24.0f) < 1e-5f);
+    assert(std::abs(dw_ptr[3] - 28.0f) < 1e-5f);
+    assert(std::abs(db_grad_ptr[0] - 4.0f) < 1e-5f);
+
+    assert(std::abs((*dX)[0] - 1.0f) < 1e-5f);
+    assert(std::abs((*dX)[1] - 3.0f) < 1e-5f);
+    assert(std::abs((*dX)[2] - 2.0f) < 1e-5f);
+    assert(std::abs((*dX)[3] - 4.0f) < 1e-5f);
+    assert(std::abs((*dX)[4] - 10.0f) < 1e-5f);
+    assert(std::abs((*dX)[5] - 6.0f) < 1e-5f);
+    assert(std::abs((*dX)[6] - 3.0f) < 1e-5f);
+    assert(std::abs((*dX)[7] - 7.0f) < 1e-5f);
+    assert(std::abs((*dX)[8] - 4.0f) < 1e-5f);
+
+    std::cout << "Conv2D forward/backward math correct!" << std::endl;
+}
 
 void test_dense_layer_math() {
     std::cout << "\n--- Testing DenseLayer Math (Forward & Backward) ---" << std::endl;
@@ -21,6 +79,11 @@ void test_dense_layer_math() {
     w_ptr[0] = 0.5f; w_ptr[1] = 0.1f;
     w_ptr[2] = 0.2f; w_ptr[3] = 0.8f;
 
+    // b = [0.3, -0.2]
+    float* b_ptr = dense->get_biases_and_grads().first;
+    b_ptr[0] = 0.3f;
+    b_ptr[1] = -0.2f;
+
     // 2. Setup Input: [1.0, 2.0]
     std::vector<size_t> in_shape = {1, 2};
     auto input = std::make_shared<Tensor>(in_shape);
@@ -30,10 +93,10 @@ void test_dense_layer_math() {
     // 3. Forward Pass
     auto output = dense->forward({input});
     
-    // Expected: [0.7, 1.8]
+    // Expected: [1.0, 1.6]
     std::cout << "Forward Output: [" << (*output)[0] << ", " << (*output)[1] << "]" << std::endl;
-    assert(std::abs((*output)[0] - 0.7f) < 1e-5);
-    assert(std::abs((*output)[1] - 1.8f) < 1e-5);
+    assert(std::abs((*output)[0] - 1.0f) < 1e-5);
+    assert(std::abs((*output)[1] - 1.6f) < 1e-5);
     std::cout << "Forward Pass Metadata Correct!" << std::endl;
 
     // 4. Backward Pass
@@ -57,6 +120,12 @@ void test_dense_layer_math() {
     assert(std::abs(dw_ptr[1] - 2.0f) < 1e-5);
     assert(std::abs(dw_ptr[2] - 1.0f) < 1e-5);
     assert(std::abs(dw_ptr[3] - 2.0f) < 1e-5);
+
+    // Expected dB: [1.0, 1.0]
+    float* db_ptr = dense->get_biases_and_grads().second;
+    std::cout << "Backward dB: [" << db_ptr[0] << ", " << db_ptr[1] << "]" << std::endl;
+    assert(std::abs(db_ptr[0] - 1.0f) < 1e-5);
+    assert(std::abs(db_ptr[1] - 1.0f) < 1e-5);
 
     std::cout << "Backward Pass Math Correct!" << std::endl;
 }
@@ -204,6 +273,7 @@ void test_training_phase_with_adam() {
 
 int main() {
     try {
+        test_conv2d_layer_math();
         test_dense_layer_math();
         test_leaky_relu_layer();
         test_simm_loss_forward_backward();

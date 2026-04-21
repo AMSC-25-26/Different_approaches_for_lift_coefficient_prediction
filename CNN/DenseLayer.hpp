@@ -12,6 +12,7 @@ class DenseLayer : public Layer {
     int _output_features;
 
     std::shared_ptr<Tensor> _weights;
+    std::shared_ptr<Tensor> _biases;
 
     std::shared_ptr<Tensor> _input_cache; // cache the input for use in backward pass
 
@@ -25,6 +26,7 @@ class DenseLayer : public Layer {
     void update_weights(std::shared_ptr<Optimizer> optimizer) override;
     
     std::pair<float*,float*> get_weights_and_grads() override;
+    std::pair<float*,float*> get_biases_and_grads();
 };
 
 #endif // DENSELAYER_HPP
