@@ -11,3 +11,5 @@ containers/*.sif
 containers/archived_unused_sif/
 Agent/
 logs/
+venv_plot/
+andamento_coefficienti.png
