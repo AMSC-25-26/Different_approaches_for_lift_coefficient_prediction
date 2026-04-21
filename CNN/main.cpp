@@ -1,6 +1,8 @@
 #include "DenseLayer.hpp"
 #include "LeakyReLULayer.hpp"
 #include "Conv2DLayer.hpp"
+#include "FlattenLayer.hpp"
+#include "ConcatenateLayer.hpp"
 #include "AdamOptimizer.hpp"
 #include "Loss.hpp"
 #include "Tensor.hpp"
@@ -9,6 +11,100 @@
 #include <vector>
 #include <cassert>
 #include <cmath>
+
+void test_flatten_layer_forward_backward() {
+    std::cout << "\n--- Testing FlattenLayer (Forward & Backward) ---" << std::endl;
+
+    auto flatten = std::make_shared<FlattenLayer>();
+
+    auto input = std::make_shared<Tensor>(std::vector<size_t>{2, 2, 2, 2});
+    for (size_t i = 0; i < input->size(); ++i) {
+        (*input)[i] = static_cast<float>(i + 1);
+    }
+
+    auto output = flatten->forward({input});
+    const auto out_shape = output->get_shape();
+    assert(out_shape.size() == 2);
+    assert(out_shape[0] == 2 && out_shape[1] == 8);
+
+    for (size_t i = 0; i < output->size(); ++i) {
+        assert(std::abs((*output)[i] - static_cast<float>(i + 1)) < 1e-5f);
+    }
+
+    auto grad_output = std::make_shared<Tensor>(std::vector<size_t>{2, 8});
+    for (size_t i = 0; i < grad_output->size(); ++i) {
+        (*grad_output)[i] = static_cast<float>(100 + i);
+    }
+
+    auto grads = flatten->backward(grad_output);
+    auto grad_input = grads[0];
+    const auto grad_in_shape = grad_input->get_shape();
+    assert(grad_in_shape.size() == 4);
+    assert(grad_in_shape[0] == 2 && grad_in_shape[1] == 2 &&
+           grad_in_shape[2] == 2 && grad_in_shape[3] == 2);
+
+    for (size_t i = 0; i < grad_input->size(); ++i) {
+        assert(std::abs((*grad_input)[i] - static_cast<float>(100 + i)) < 1e-5f);
+    }
+
+    std::cout << "Flatten forward/backward reshape correct!" << std::endl;
+}
+
+void test_concatenate_layer_forward_backward() {
+    std::cout << "\n--- Testing ConcatenateLayer (Forward & Backward) ---" << std::endl;
+
+    auto concat = std::make_shared<ConcatenateLayer>();
+
+    auto flattened_sdf = std::make_shared<Tensor>(std::vector<size_t>{2, 3});
+    (*flattened_sdf)[0] = 1.0f; (*flattened_sdf)[1] = 2.0f; (*flattened_sdf)[2] = 3.0f;
+    (*flattened_sdf)[3] = 4.0f; (*flattened_sdf)[4] = 5.0f; (*flattened_sdf)[5] = 6.0f;
+
+    auto metadata = std::make_shared<Tensor>(std::vector<size_t>{2, 2});
+    (*metadata)[0] = 10.0f; (*metadata)[1] = 20.0f;
+    (*metadata)[2] = 30.0f; (*metadata)[3] = 40.0f;
+
+    auto output = concat->forward({flattened_sdf, metadata});
+    const auto out_shape = output->get_shape();
+    assert(out_shape.size() == 2);
+    assert(out_shape[0] == 2 && out_shape[1] == 5);
+
+    assert(std::abs((*output)[0] - 1.0f) < 1e-5f);
+    assert(std::abs((*output)[1] - 2.0f) < 1e-5f);
+    assert(std::abs((*output)[2] - 3.0f) < 1e-5f);
+    assert(std::abs((*output)[3] - 10.0f) < 1e-5f);
+    assert(std::abs((*output)[4] - 20.0f) < 1e-5f);
+    assert(std::abs((*output)[5] - 4.0f) < 1e-5f);
+    assert(std::abs((*output)[6] - 5.0f) < 1e-5f);
+    assert(std::abs((*output)[7] - 6.0f) < 1e-5f);
+    assert(std::abs((*output)[8] - 30.0f) < 1e-5f);
+    assert(std::abs((*output)[9] - 40.0f) < 1e-5f);
+
+    auto grad_output = std::make_shared<Tensor>(std::vector<size_t>{2, 5});
+    for (size_t i = 0; i < grad_output->size(); ++i) {
+        (*grad_output)[i] = static_cast<float>(i + 1);
+    }
+
+    auto grads = concat->backward(grad_output);
+    auto grad_sdf = grads[0];
+    auto grad_meta = grads[1];
+
+    assert(grad_sdf->get_shape()[0] == 2 && grad_sdf->get_shape()[1] == 3);
+    assert(grad_meta->get_shape()[0] == 2 && grad_meta->get_shape()[1] == 2);
+
+    assert(std::abs((*grad_sdf)[0] - 1.0f) < 1e-5f);
+    assert(std::abs((*grad_sdf)[1] - 2.0f) < 1e-5f);
+    assert(std::abs((*grad_sdf)[2] - 3.0f) < 1e-5f);
+    assert(std::abs((*grad_sdf)[3] - 6.0f) < 1e-5f);
+    assert(std::abs((*grad_sdf)[4] - 7.0f) < 1e-5f);
+    assert(std::abs((*grad_sdf)[5] - 8.0f) < 1e-5f);
+
+    assert(std::abs((*grad_meta)[0] - 4.0f) < 1e-5f);
+    assert(std::abs((*grad_meta)[1] - 5.0f) < 1e-5f);
+    assert(std::abs((*grad_meta)[2] - 9.0f) < 1e-5f);
+    assert(std::abs((*grad_meta)[3] - 10.0f) < 1e-5f);
+
+    std::cout << "Concatenate forward/backward split correct!" << std::endl;
+}
 
 void test_conv2d_layer_math() {
     std::cout << "\n--- Testing Conv2DLayer Math (Forward & Backward) ---" << std::endl;
@@ -273,6 +369,8 @@ void test_training_phase_with_adam() {
 
 int main() {
     try {
+        test_flatten_layer_forward_backward();
+        test_concatenate_layer_forward_backward();
         test_conv2d_layer_math();
         test_dense_layer_math();
         test_leaky_relu_layer();
