@@ -10,9 +10,9 @@ from pathlib import Path
 # Parameters
 # ---------------------------------------------------------------
 NACA_DIGITS = "0012"
-N_PANELS = 60                     # points per surface (upper/lower) for Airfoil
-N_WAKE = 50                       # points along the wake
-N_NORMAL = 30                     # points across the boundary layer
+N_PANELS = 40                     # (Era 60) Meno punti lungo il ventre e il dorso
+N_WAKE = 35                       # (Era 50) Meno punti lungo la scia
+N_NORMAL = 22                     # (Era 30) Meno strati nel boundary layer
 
 CHORD = 1.0
 LE_X, LE_Y = 0.0, 0.0             # leading edge position
@@ -26,12 +26,12 @@ Y_TOP    = 20.0
 # Boundary Layer Target
 H_BL = 0.05                       # Outer BL distance
 Y1_TARGET = 4e-5                  # First cell height
-BL_PROGRESSION = 1.2              # Geometric progression ratio for BL
-WAKE_PROGRESSION = 1.03           # Geometric progression ratio for wake
+BL_PROGRESSION = 1.31             # (Era 1.2) Espansione verso l'esterno più rapida!
+WAKE_PROGRESSION = 1.05           # (Era 1.03)
 
 # Outer unstructured
 LC_FAR = 1.0
-LC_WALL = 0.05
+LC_WALL = 0.15                    # (Era 0.05) Rende molto più grandi le celle fuori dal BL
 
 OUTPUT = Path(__file__).parent / "geometry.geo"
 
