@@ -1,0 +1,32 @@
+nohup: ignoring input
+Generating ISA AoA configs...
+Generated cases/naca0012/config_isa_aoa_m14.json
+Generated cases/naca0012/config_isa_aoa_m12.json
+Generated cases/naca0012/config_isa_aoa_m10.json
+Generated cases/naca0012/config_isa_aoa_m8.json
+Generated cases/naca0012/config_isa_aoa_m6.json
+Generated cases/naca0012/config_isa_aoa_m4.json
+Generated cases/naca0012/config_isa_aoa_m2.json
+Generated cases/naca0012/config_isa_aoa_0.json
+Generated cases/naca0012/config_isa_aoa_p4.json
+Generated cases/naca0012/config_isa_aoa_p6.json
+Generated cases/naca0012/config_isa_aoa_p8.json
+Generated cases/naca0012/config_isa_aoa_p10.json
+Generated cases/naca0012/config_isa_aoa_p12.json
+Generated cases/naca0012/config_isa_aoa_p14.json
+Done. Generated 14 config files.
+Submitted AoA=-14 (label=m14) as JOB_ID=15285.login01
+Submitted AoA=-12 (label=m12) as JOB_ID=15286.login01
+Submitted AoA=-10 (label=m10) as JOB_ID=15287.login01
+Submitted AoA=-8 (label=m8) as JOB_ID=15288.login01
+Submitted AoA=-6 (label=m6) as JOB_ID=15289.login01
+Submitted AoA=-4 (label=m4) as JOB_ID=15290.login01
+Submitted AoA=-2 (label=m2) as JOB_ID=15291.login01
+Submitted AoA=0 (label=0) as JOB_ID=15292.login01
+Submitted AoA=4 (label=p4) as JOB_ID=15293.login01
+Submitted AoA=6 (label=p6) as JOB_ID=15294.login01
+Submitted AoA=8 (label=p8) as JOB_ID=15295.login01
+Submitted AoA=10 (label=p10) as JOB_ID=15296.login01
+Submitted AoA=12 (label=p12) as JOB_ID=15297.login01
+Submitted AoA=14 (label=p14) as JOB_ID=15298.login01
+Campaign submission complete.

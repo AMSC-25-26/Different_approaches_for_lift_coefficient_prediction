@@ -1,0 +1,6 @@
+Physical Curve("inlet") = {5};
+Physical Curve("outlet") = {3};
+Physical Curve("airfoil") = {1};
+Physical Curve("farfield_top") = {4};
+Physical Curve("farfield_bot") = {2};
+Physical Surface("fluid") = {1};

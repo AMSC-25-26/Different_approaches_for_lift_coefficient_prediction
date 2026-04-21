@@ -1,0 +1,7 @@
+=== Triangles count from output ===
+
+=== Quad count ===
+
+=== Smoke test exit ===
+PY EXIT: 0
+GMSH EXIT: 139

@@ -1,6 +1,6 @@
 #!/bin/bash
 #PBS -N lifex_isa_aoa
-#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l select=1:ncpus=28:mem=128gb
 #PBS -l walltime=12:00:00
 #PBS -q cpu
 #PBS -o isa_aoa_pbs.log
@@ -31,7 +31,7 @@ apptainer exec --cleanenv \
     source /opt/lifex-env/configuration/enable_lifex.sh
     export LD_LIBRARY_PATH=/workspace/external/lifex-public/build_2d/lib:\$LD_LIBRARY_PATH
     cd /work/$RUN_DIR
-    mpirun -n 8 /work/$EXEC -f /work/$CONFIG > /work/$RUN_DIR/solver.log 2>&1
+    mpirun -n 28 /work/$EXEC -f /work/$CONFIG > /work/$RUN_DIR/solver.log 2>&1
   "
 
 echo "Job completed, run dir: $RUN_DIR"

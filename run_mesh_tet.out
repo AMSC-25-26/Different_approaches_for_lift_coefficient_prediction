@@ -1,0 +1,48 @@
+=== Rigenerazione .geo e mesh ===
+Generated /work/u10834099/Ice_acceleration_model_on_airplane_wing/cases/naca0012/geometry.geo
+  Airfoil points: 201
+  Tunnel: x=[-10.0,30.0], y=[-20.0,20.0]
+GMSH EXIT: 0
+=== Verifica Qualita Mesh (meshio) ===
+
+Total points: 87423
+Cell blocks: [('line', 1571), ('triangle', 119657), ('quad', 26809)]
+
+=== Triangle cells: 119657 ===
+  Inverted (signed area < 0): 0
+  Degenerate (area < 1e-12): 0
+
+=== Quad cells: 26809 ===
+
+=== STEP 6.4bis.d: Smoke Test (Tet) ===
+=== Quick smoke test 10 step ===
+/bin/bash: line 76: 2440246 Aborted                 timeout 600 /workspace/external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil -f bl_smoke.json > smoke.log 2>&1
+EXIT: 134
+
+=== Step count ===
+0
+
+=== Tail -30 smoke.log ===
+Create the mesh...
+======================================================================
+Fluid dynamics
+
+    Element type: Tetrahedra
+
+    Maximum cell diameter: 1.40393
+    Average cell diameter: 0.0614578
+    Minimum cell diameter: 0.000782869
+
+    Number of active cells: 146466
+    Number of degrees of freedom: 262269 (u: 174846, p: 87423
+
+    Volume IDs: 6
+    Face boundary IDs: 1, 2, 3, 4, 5
+======================================================================
+P1-P1 finite elements
+BDF2 time discretization
+Implicit treatment of non-linearities
+VMS-LES stabilization. Quasi-static approximation of fine scales.
+======================================================================
+free(): invalid next size (fast)
+timeout: the monitored command dumped core

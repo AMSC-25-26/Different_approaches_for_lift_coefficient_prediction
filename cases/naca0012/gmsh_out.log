@@ -1,0 +1,63 @@
+Info    : Running 'gmsh -2 geometry.geo -o mesh.msh' [Gmsh 4.12.1, 1 node, max. 1 thread]
+Info    : Started on Tue Apr 21 09:55:51 2026
+Info    : Reading 'geometry.geo'...
+Info    : Done reading 'geometry.geo'
+Info    : Meshing 1D...
+Info    : [  0%] Meshing curve 1 (Nurb)
+Info    : [ 10%] Meshing curve 2 (Nurb)
+Info    : [ 20%] Meshing curve 3 (Nurb)
+Info    : [ 20%] Meshing curve 4 (Nurb)
+Info    : [ 30%] Meshing curve 5 (Line)
+Info    : [ 30%] Meshing curve 6 (Line)
+Info    : [ 40%] Meshing curve 7 (Line)
+Info    : [ 50%] Meshing curve 8 (Line)
+Info    : [ 50%] Meshing curve 9 (Line)
+Info    : [ 60%] Meshing curve 10 (Line)
+Info    : [ 60%] Meshing curve 11 (Line)
+Info    : [ 70%] Meshing curve 12 (Line)
+Info    : [ 80%] Meshing curve 13 (Line)
+Info    : [ 80%] Meshing curve 14 (Line)
+Info    : [ 90%] Meshing curve 15 (Line)
+Info    : [ 90%] Meshing curve 16 (Line)
+Info    : [100%] Meshing curve 17 (Line)
+Info    : Done meshing 1D (Wall 0.0404642s, CPU 0.034554s)
+Info    : Meshing 2D...
+Info    : [  0%] Meshing surface 1 (Transfinite)
+Info    : [ 20%] Meshing surface 2 (Transfinite)
+Info    : [ 40%] Meshing surface 3 (Transfinite)
+Info    : [ 60%] Meshing surface 4 (Transfinite)
+Info    : [ 80%] Meshing surface 5 (Plane, Delaunay)
+Info    : [ 80%] Blossom: 29353 internal 466 closed
+Info    : [ 80%] Blossom recombination completed (Wall 0.937952s, CPU 0.93491s): 9529 quads, 4 triangles, 0 invalid quads, 0 quads with Q < 0.1, avg Q = 0.7531, min Q = 0.196542
+Info    : Done meshing 2D (Wall 1.20576s, CPU 1.20056s)
+Info    : Refining mesh...
+Info    : Meshing order 2 (curvilinear on)...
+Info    : [  0%] Meshing curve 1 order 2
+Info    : [ 10%] Meshing curve 2 order 2
+Info    : [ 10%] Meshing curve 3 order 2
+Info    : [ 20%] Meshing curve 4 order 2
+Info    : [ 20%] Meshing curve 5 order 2
+Info    : [ 30%] Meshing curve 6 order 2
+Info    : [ 30%] Meshing curve 7 order 2
+Info    : [ 40%] Meshing curve 8 order 2
+Info    : [ 40%] Meshing curve 9 order 2
+Info    : [ 50%] Meshing curve 10 order 2
+Info    : [ 50%] Meshing curve 11 order 2
+Info    : [ 50%] Meshing curve 12 order 2
+Info    : [ 60%] Meshing curve 13 order 2
+Info    : [ 60%] Meshing curve 14 order 2
+Info    : [ 70%] Meshing curve 15 order 2
+Info    : [ 70%] Meshing curve 16 order 2
+Info    : [ 80%] Meshing curve 17 order 2
+Info    : [ 80%] Meshing surface 1 order 2
+Info    : [ 90%] Meshing surface 2 order 2
+Info    : [ 90%] Meshing surface 3 order 2
+Info    : [100%] Meshing surface 4 order 2
+Info    : [100%] Meshing surface 5 order 2
+Info    : Surface mesh: worst distortion = 0.997907 (0 elements in ]0, 0.2]); worst gamma = 0.355603
+Info    : Done meshing order 2 (Wall 0.143946s, CPU 0.139946s)
+Info    : Done refining mesh (Wall 0.200261s, CPU 0.168418s)
+Info    : 64078 nodes 65224 elements
+Info    : Writing 'mesh.msh'...
+Info    : Done writing 'mesh.msh'
+Info    : Stopped on Tue Apr 21 09:55:53 2026 (From start: Wall 1.6289s, CPU 1.61926s)
