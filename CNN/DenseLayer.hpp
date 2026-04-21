@@ -27,6 +27,8 @@ class DenseLayer : public Layer {
     
     std::pair<float*,float*> get_weights_and_grads() override;
     std::pair<float*,float*> get_biases_and_grads();
+    std::shared_ptr<Tensor> get_weights_tensor();
+    std::shared_ptr<Tensor> get_biases_tensor();
 };
 
 #endif // DENSELAYER_HPP

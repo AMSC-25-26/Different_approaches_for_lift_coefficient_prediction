@@ -148,3 +148,7 @@ std::pair<float *, float *> DenseLayer::get_weights_and_grads() {
 std::pair<float *, float *> DenseLayer::get_biases_and_grads() {
   return {_biases->get_data(), _biases->get_grad()};
 }
+
+std::shared_ptr<Tensor> DenseLayer::get_weights_tensor() { return _weights; }
+
+std::shared_ptr<Tensor> DenseLayer::get_biases_tensor() { return _biases; }

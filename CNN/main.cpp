@@ -3,6 +3,7 @@
 #include "Conv2DLayer.hpp"
 #include "FlattenLayer.hpp"
 #include "ConcatenateLayer.hpp"
+#include "CNNModel.hpp"
 #include "AdamOptimizer.hpp"
 #include "Loss.hpp"
 #include "Tensor.hpp"
@@ -11,6 +12,7 @@
 #include <vector>
 #include <cassert>
 #include <cmath>
+#include <fstream>
 
 void test_flatten_layer_forward_backward() {
     std::cout << "\n--- Testing FlattenLayer (Forward & Backward) ---" << std::endl;
@@ -367,6 +369,48 @@ void test_training_phase_with_adam() {
     std::cout << "Optimization phase integration works!" << std::endl;
 }
 
+void test_cnn_model_orchestrator() {
+    std::cout << "\n--- Testing CNNModel Orchestrator ---" << std::endl;
+
+    auto optimizer = std::make_shared<AdamOptimizer>(1e-3f);
+    CNNModel model(optimizer, 0.1f);
+
+    model.add_conv_layer(std::make_shared<Conv2DLayer>(1, 1, 2, 1, 0));
+    model.add_conv_layer(std::make_shared<FlattenLayer>());
+    model.add_dense_layer(std::make_shared<DenseLayer>(6, 4));
+    model.add_dense_layer(std::make_shared<LeakyReLULayer>(0.05f));
+    model.add_dense_layer(std::make_shared<DenseLayer>(4, 1));
+
+    auto sdf_batch = std::make_shared<Tensor>(std::vector<size_t>{2, 1, 3, 3});
+    auto scalar_batch = std::make_shared<Tensor>(std::vector<size_t>{2, 2});
+    auto target_batch = std::make_shared<Tensor>(std::vector<size_t>{2, 1});
+
+    for (size_t i = 0; i < sdf_batch->size(); ++i) {
+        (*sdf_batch)[i] = 0.01f * static_cast<float>(i + 1);
+    }
+
+    (*scalar_batch)[0] = 0.05f; (*scalar_batch)[1] = 1.2f;
+    (*scalar_batch)[2] = -0.04f; (*scalar_batch)[3] = 0.9f;
+
+    (*target_batch)[0] = 0.25f;
+    (*target_batch)[1] = -0.1f;
+
+    const float loss = model.train_step(sdf_batch, scalar_batch, target_batch);
+    assert(std::isfinite(loss));
+
+    auto preds = model.predict(sdf_batch, scalar_batch);
+    const auto pred_shape = preds->get_shape();
+    assert(pred_shape.size() == 2);
+    assert(pred_shape[0] == 2 && pred_shape[1] == 1);
+
+    const std::string export_path = "/tmp/cnn_model_export_test.bin";
+    model.export_weights(export_path);
+    std::ifstream in(export_path, std::ios::binary);
+    assert(in.good());
+
+    std::cout << "CNNModel forward/backward/update/predict/export all working!" << std::endl;
+}
+
 int main() {
     try {
         test_flatten_layer_forward_backward();
@@ -376,6 +420,7 @@ int main() {
         test_leaky_relu_layer();
         test_simm_loss_forward_backward();
         test_training_phase_with_adam();
+        test_cnn_model_orchestrator();
         std::cout << "\nAll phase tests passed!" << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "Test failed with exception: " << e.what() << std::endl;

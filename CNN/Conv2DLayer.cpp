@@ -259,3 +259,7 @@ std::pair<float*, float*> Conv2DLayer::get_weights_and_grads() {
 std::pair<float*, float*> Conv2DLayer::get_biases_and_grads() {
     return {_biases->get_data(), _biases->get_grad()};
 }
+
+std::shared_ptr<Tensor> Conv2DLayer::get_weights_tensor() { return _weights; }
+
+std::shared_ptr<Tensor> Conv2DLayer::get_biases_tensor() { return _biases; }
