@@ -12,7 +12,7 @@ cd $PBS_O_WORKDIR
 SIF=containers/lifex_env.sif
 EXEC=external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil
 CONFIG=cases/naca0012/config_isa_baseline.json
-RUN_DIR=output/naca0012_isa_baseline_$(date +%Y%m%d_%H%M%S)
+RUN_DIR=output/baseline_AoA0_dt1e-4_$(date +%Y%m%d_%H%M%S)
 
 mkdir -p $RUN_DIR
 

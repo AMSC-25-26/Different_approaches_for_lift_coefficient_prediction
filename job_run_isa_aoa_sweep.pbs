@@ -21,7 +21,7 @@ if [ -z "$CONFIG" ]; then
   exit 2
 fi
 
-RUN_DIR=output/naca0012_${RUN_LABEL}_$(date +%Y%m%d_%H%M%S)
+RUN_DIR=output/sweep_${RUN_LABEL}_dt1e-4_$(date +%Y%m%d_%H%M%S)
 mkdir -p $RUN_DIR
 
 apptainer exec --cleanenv \

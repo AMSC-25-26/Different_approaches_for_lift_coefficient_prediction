@@ -18,14 +18,16 @@ echo "Generating ISA AoA configs..."
 for aoa in "${angles[@]}"; do
   if [ "$aoa" -lt 0 ]; then
     label="m${aoa#-}"
+    run_label="AoA${aoa}"
   elif [ "$aoa" -gt 0 ]; then
     label="p${aoa}"
+    run_label="AoA+${aoa}"
   else
     label="0"
+    run_label="AoA0"
   fi
 
   config="cases/naca0012/config_isa_aoa_${label}.json"
-  run_label="isa_aoa_${label}"
 
   while true; do
     n_active=$(active_jobs)

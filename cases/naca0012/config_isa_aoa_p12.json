@@ -14,7 +14,7 @@
                     "Initial value": "0.0",
                     "Final value": "1.0",
                     "Start time": "0.0",
-                    "Load time": "0.2"
+                    "Load time": "0.5"
                 },
                 "Freestream": {
                     "Angle of attack": "12"
@@ -41,10 +41,11 @@
             "Linearized": "false"
         },
         "Linear solver": {
-            "Maximum number of iterations": "5000",
-            "Tolerance": "1e-9",
+            "Maximum number of iterations": "20000",
+            "Tolerance": "1e-6",
+            "Reduction": "1e-4",
             "GMRES": {
-                "Maximum basis size": "4998"
+                "Maximum basis size": "20000"
             }
         },
         "Physical constants and models": {
@@ -56,13 +57,13 @@
             "Turbulence model": "VMS-LES"
         },
         "Time solver": {
-            "Final time": "0.5",
-            "Time step": "5e-4",
-            "BDF order": "2",
+            "Final time": "3.0",
+            "Time step": "1e-3",
+            "BDF order": "1",
             "Non-linearity treatment": "Implicit"
         },
         "Output": {
-            "Save output every n timesteps": "50"
+            "Save output every n timesteps": "100"
         }
     }
 }
