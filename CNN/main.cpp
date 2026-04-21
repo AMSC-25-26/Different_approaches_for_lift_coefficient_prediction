@@ -1,5 +1,7 @@
 #include "DenseLayer.hpp"
 #include "LeakyReLULayer.hpp"
+#include "AdamOptimizer.hpp"
+#include "Loss.hpp"
 #include "Tensor.hpp"
 #include <iostream>
 #include <memory>
@@ -111,11 +113,102 @@ void test_leaky_relu_layer() {
     std::cout << "Backward Pass Math Correct!" << std::endl;
 }
 
+void test_simm_loss_forward_backward() {
+    std::cout << "\n--- Testing SIMM Loss (Forward & Backward) ---" << std::endl;
+
+    auto preds = std::make_shared<Tensor>(std::vector<size_t>{3, 1});
+    auto targets = std::make_shared<Tensor>(std::vector<size_t>{3, 1});
+    auto alphas = std::make_shared<Tensor>(std::vector<size_t>{3, 1});
+
+    (*preds)[0] = 0.5f;
+    (*preds)[1] = 1.0f;
+    (*preds)[2] = 1.5f;
+
+    (*targets)[0] = 0.4f;
+    (*targets)[1] = 0.8f;
+    (*targets)[2] = 1.4f;
+
+    (*alphas)[0] = 0.1f;
+    (*alphas)[1] = 0.3f;
+    (*alphas)[2] = -0.05f;
+
+    const float lambda_val = 0.2f;
+    const float loss = Loss::simm_forward(preds, targets, alphas, lambda_val);
+    const auto grad = Loss::simm_backward(preds, targets, alphas, lambda_val);
+
+    assert(std::abs(loss - 0.240508f) < 1e-4f);
+    assert(std::abs((*grad)[0] - 0.049558f) < 1e-4f);
+    assert(std::abs((*grad)[1] - 0.133333f) < 1e-4f);
+    assert(std::abs((*grad)[2] - 0.308555f) < 1e-4f);
+
+    std::cout << "Loss and gradient math correct!" << std::endl;
+}
+
+void test_training_phase_with_adam() {
+    std::cout << "\n--- Testing Training Phase (Loss Backward + Adam) ---" << std::endl;
+
+    auto dense1 = std::make_shared<DenseLayer>(1, 8);
+    auto act1 = std::make_shared<LeakyReLULayer>(0.05f);
+    auto dense2 = std::make_shared<DenseLayer>(8, 1);
+
+    std::vector<std::shared_ptr<Layer>> model = {dense1, act1, dense2};
+    auto optimizer = std::make_shared<AdamOptimizer>(1e-2f); // Using a higher learning rate for testing convergence in fewer epochs
+
+    auto inputs = std::make_shared<Tensor>(std::vector<size_t>{5, 1});
+    auto targets = std::make_shared<Tensor>(std::vector<size_t>{5, 1});
+    auto alphas = std::make_shared<Tensor>(std::vector<size_t>{5, 1});
+
+    (*alphas)[0] = -0.2f;
+    (*alphas)[1] = -0.1f;
+    (*alphas)[2] = 0.0f;
+    (*alphas)[3] = 0.1f;
+    (*alphas)[4] = 0.2f;
+
+    for (size_t i = 0; i < 5; ++i) {
+        (*inputs)[i] = (*alphas)[i];
+        (*targets)[i] = 6.283185307f * (*alphas)[i];
+    }
+
+    const float lambda_val = 0.1f;
+
+    auto h1 = dense1->forward({inputs});
+    auto a1 = act1->forward({h1});
+    auto preds0 = dense2->forward({a1});
+    const float initial_loss = Loss::simm_forward(preds0, targets, alphas, lambda_val);
+
+    for (size_t epoch = 0; epoch < 300; ++epoch) {
+        h1 = dense1->forward({inputs});
+        a1 = act1->forward({h1});
+        auto preds = dense2->forward({a1});
+
+        auto grad = Loss::simm_backward(preds, targets, alphas, lambda_val);
+
+        for (auto it = model.rbegin(); it != model.rend(); ++it) {
+            grad = (*it)->backward(grad)[0];
+        }
+
+        for (auto& layer : model) {
+            layer->update_weights(optimizer);
+        }
+    }
+
+    h1 = dense1->forward({inputs});
+    a1 = act1->forward({h1});
+    auto preds_final = dense2->forward({a1});
+    const float final_loss = Loss::simm_forward(preds_final, targets, alphas, lambda_val);
+
+    std::cout << "Initial loss: " << initial_loss << " | Final loss: " << final_loss << std::endl;
+    assert(final_loss < initial_loss);
+    std::cout << "Optimization phase integration works!" << std::endl;
+}
+
 int main() {
     try {
         test_dense_layer_math();
         test_leaky_relu_layer();
-        std::cout << "\nAll Layer tests passed!" << std::endl;
+        test_simm_loss_forward_backward();
+        test_training_phase_with_adam();
+        std::cout << "\nAll phase tests passed!" << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "Test failed with exception: " << e.what() << std::endl;
         return 1;
