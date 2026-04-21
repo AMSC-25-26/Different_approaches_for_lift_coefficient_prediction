@@ -52,3 +52,7 @@ void LeakyReLULayer::update_weights(std::shared_ptr<Optimizer> optimizer) {
 std::pair<float*,float*> LeakyReLULayer::get_weights_and_grads() {
     return {nullptr, nullptr};
 }
+
+std::pair<float*,float*> LeakyReLULayer::get_biases_and_grads() {
+    return {nullptr, nullptr};
+}

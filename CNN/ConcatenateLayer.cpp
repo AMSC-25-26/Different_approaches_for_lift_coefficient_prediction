@@ -102,3 +102,7 @@ void ConcatenateLayer::update_weights(std::shared_ptr<Optimizer> optimizer) {
 std::pair<float*, float*> ConcatenateLayer::get_weights_and_grads() {
     return {nullptr, nullptr};
 }
+
+std::pair<float*, float*> ConcatenateLayer::get_biases_and_grads() {
+    return {nullptr, nullptr};
+}

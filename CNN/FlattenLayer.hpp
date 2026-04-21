@@ -17,7 +17,9 @@ class FlattenLayer : public Layer {
     std::vector<std::shared_ptr<Tensor>> backward(std::shared_ptr<Tensor> grad_output) override;
 
     void update_weights(std::shared_ptr<Optimizer> optimizer) override;
+
     std::pair<float*, float*> get_weights_and_grads() override;
+    std::pair<float*, float*> get_biases_and_grads() override;
 };
 
 #endif // FLATTENLAYER_HPP

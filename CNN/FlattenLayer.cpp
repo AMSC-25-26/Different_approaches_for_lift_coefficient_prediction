@@ -72,3 +72,7 @@ void FlattenLayer::update_weights(std::shared_ptr<Optimizer> optimizer) {
 std::pair<float*, float*> FlattenLayer::get_weights_and_grads() {
     return {nullptr, nullptr};
 }
+
+std::pair<float*, float*> FlattenLayer::get_biases_and_grads() {
+    return {nullptr, nullptr};
+}

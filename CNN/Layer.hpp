@@ -22,7 +22,8 @@ class Layer {
 
     // we don't use const since we want to allow modification of the weights and gradients through the returned pointers
     virtual std::pair<float*,float*> get_weights_and_grads() = 0; // pure virtual method to access weights and gradients for optimization
-
+    virtual std::pair<float*,float*> get_biases_and_grads() = 0; // pure virtual method to access biases and gradients for optimization
+    
     std::string get_layer_name() const { return _layer_name; } // getter for the layer name
 };
 

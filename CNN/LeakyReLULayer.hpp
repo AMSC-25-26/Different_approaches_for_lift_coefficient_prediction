@@ -21,6 +21,7 @@ class LeakyReLULayer : public Layer {
     void update_weights(std::shared_ptr<Optimizer> optimizer) override;
     
     std::pair<float*,float*> get_weights_and_grads() override;
+    std::pair<float*,float*> get_biases_and_grads() override;
 };
 
 #endif // LEAKYRELULAYER_HPP
