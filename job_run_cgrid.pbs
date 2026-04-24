@@ -1,0 +1,97 @@
+#!/bin/bash
+#PBS -N lifex_cgrid_isa
+#PBS -l select=1:ncpus=16:mem=64gb
+#PBS -l walltime=06:00:00
+#PBS -q cpu
+#PBS -o cgrid_pbs.log
+#PBS -e cgrid_pbs.err
+
+set -euo pipefail
+
+echo "=== PBS Job Start ==="
+echo "Node: $(hostname)"
+echo "Start time: $(date)"
+echo "Working directory: $PBS_O_WORKDIR"
+echo
+
+cd "$PBS_O_WORKDIR"
+
+SIF="containers/lifex_env.sif"
+EXEC="external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil"
+CONFIG="cases/naca0012/config_cgrid_isa.json"
+MESH="cases/naca0012/mesh.msh"
+RUN_DIR="output/cgrid_isa_$(date +%Y%m%d_%H%M%S)"
+
+mkdir -p "$RUN_DIR"
+
+# Verify files exist
+echo "=== Pre-flight checks ==="
+[ -f "$SIF" ] || { echo "ERROR: Container not found: $SIF"; exit 1; }
+[ -f "$EXEC" ] && echo "✓ Binary found" || echo "⚠ Binary will be checked in container"
+[ -f "$CONFIG" ] || { echo "ERROR: Config not found: $CONFIG"; exit 1; }
+[ -f "$MESH" ] || { echo "ERROR: Mesh not found: $MESH"; exit 1; }
+echo "✓ All files OK"
+echo
+
+echo "=== Running lifex with C-grid mesh ==="
+echo "Config: $CONFIG"
+echo "Mesh: $MESH"
+echo "Output dir: $RUN_DIR"
+echo
+
+apptainer exec --cleanenv \
+  --bind "$PBS_O_WORKDIR:/work" \
+  --bind "$PBS_O_WORKDIR:/workspace" \
+  "$SIF" bash -c "
+    source /opt/lifex-env/configuration/enable_lifex.sh
+    export LD_LIBRARY_PATH=/workspace/external/lifex-public/build_2d/lib:\$LD_LIBRARY_PATH
+
+    cd /work/$RUN_DIR
+
+    echo 'Running with MPI on 16 cores...'
+    mpirun -n 16 /work/$EXEC -f /work/$CONFIG > solver.log 2>&1
+    EXIT_CODE=\$?
+
+    echo 'MPI exit code:' \$EXIT_CODE
+    exit \$EXIT_CODE
+  "
+
+MAIN_EXIT=$?
+
+echo
+echo "=== Job Completed ==="
+echo "Exit code: $MAIN_EXIT"
+echo "End time: $(date)"
+echo
+
+if [ $MAIN_EXIT -eq 0 ]; then
+  echo "✅ RUN SUCCESSFUL"
+  echo
+  echo "=== Output Summary ==="
+
+  cd "$RUN_DIR"
+
+  if [ -f "solver.log" ]; then
+    echo "Timesteps completed:"
+    grep -c "Fluid dynamics timestep number" solver.log || echo "0"
+
+    echo
+    echo "Last 30 lines of solver.log:"
+    tail -30 solver.log
+
+    echo
+    if [ -f "force.csv" ]; then
+      echo "Force coefficients final values:"
+      tail -5 force.csv
+    fi
+  fi
+else
+  echo "❌ RUN FAILED with exit code $MAIN_EXIT"
+  echo
+  if [ -f "$RUN_DIR/solver.log" ]; then
+    echo "Last 50 lines of solver.log:"
+    tail -50 "$RUN_DIR/solver.log"
+  fi
+fi
+
+exit $MAIN_EXIT
