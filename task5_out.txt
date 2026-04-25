@@ -1,0 +1,180 @@
+JOB_ID=15963.login01
+2026-04-25 21:42:59
+  Status: R
+2026-04-25 21:43:29
+  Status: R
+  t=2.0000000000e-03  Fx=8.6631706795e-05  Cd=1.8665477367e-08
+  Steps: 3 / 500
+2026-04-25 21:43:59
+  Status: R
+  t=3.0000000000e-03  Fx=-1.0592741427e-04  Cd=-2.2822888140e-08
+  Steps: 4 / 500
+2026-04-25 21:44:29
+  Status: R
+  t=5.0000000000e-03  Fx=-2.8197821321e-03  Cd=-6.0754406804e-07
+  Steps: 6 / 500
+2026-04-25 21:44:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:45:29
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:45:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:46:29
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:46:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:47:29
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:47:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:48:29
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:48:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:49:29
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:49:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:50:29
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:50:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:51:29
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:51:59
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:52:30
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:53:00
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:53:30
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:54:00
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:54:30
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:55:00
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:55:30
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:56:00
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:56:30
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:57:00
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+2026-04-25 21:57:30
+  Status: R
+  t=6.0000000000e-03  Fx=1.3211813887e-02  Cd=2.8465884167e-06
+  Steps: 7 / 500
+Job finished (status=E)
+
+=== Final tracejob ===
+
+Job: 15963.login01
+
+04/25/2026 21:42:58  L    Considering job to run
+04/25/2026 21:42:58  S    Job Queued at request of u10834099@login01, owner = u10834099@login01, job name = lifex_smkfx, queue = cpu
+04/25/2026 21:42:58  S    Job Run at request of Scheduler@login01 on exec_vnode (cpu02:ncpus=16:mem=67108864kb)
+04/25/2026 21:42:58  L    Job run
+04/25/2026 21:42:58  S    enqueuing into cpu, state Q hop 1
+04/25/2026 21:57:56  S    Obit received momhop:1 serverhop:1 state:R substate:42
+
+=== Post-run diagnostics ===
+RUN_DIR=output/naca0012_cgrid_smokefix_20260425_214440
+
+=== Step count ===
+7
+
+=== Errors ===
+Exception on processing: 
+An error occurred in line <2092> of file </opt/lifex-env/deal.II-9.7.1/include/deal.II/lac/solver_gmres.h> in function
+    This error message can indicate that you have simply not allowed a
+    small, and you can make the error go away by increasing the allowed
+    The other situation where this error may occur is when your matrix is
+Aborting!
+
+=== force.csv state ===
+Final time: 6.0000000000e-03
+N rows: 7
+
+=== Cd/Fx at key times (CRITICAL: t=0.020-0.030 era zona crash precedente) ===
+t=0.0050  Fx=-2.81978e-03  Cd=-6.07544e-07  Cl=+1.31596e-08
+
+=== Velocita massima nel field (snapshot t=0.5) ===
+Snapshot: output/naca0012_cgrid_smokefix_20260425_214440/fluid_dynamics_000000.h5
+|u|: min=0.0000e+00, max=0.0000e+00, mean=0.0000e+00
+Atteso a t=0.5 (50% ramp): u_inlet=56.0 m/s, |u|_max ~75 m/s
+
+=== Convergenza Newton/GMRES ===
+Newton iterations per timestep (last 10):
+Fluid dynamics timestep number      1 at t = 0.001000 s:
+	Newton iteration  1/50	   67 GMRES iterations
+--
+Fluid dynamics timestep number      2 at t = 0.002000 s:
+	Newton iteration  1/50	  374 GMRES iterations
+--
+Fluid dynamics timestep number      3 at t = 0.003000 s:
+	Newton iteration  1/50	  526 GMRES iterations
+--
+Fluid dynamics timestep number      4 at t = 0.004000 s:
+	Newton iteration  1/50	  669 GMRES iterations
+--
+Fluid dynamics timestep number      5 at t = 0.005000 s:
+	Newton iteration  1/50	  721 GMRES iterations
+--
+Fluid dynamics timestep number      6 at t = 0.006000 s:
+	Newton iteration  1/50	  864 GMRES iterations
+--
+Fluid dynamics timestep number      7 at t = 0.007000 s:
+	Newton iteration  1/50	  855 GMRES iterations
