@@ -1,0 +1,309 @@
+]633;E;} > task1_out.txt 2>&1;86863cd7-2dc1-4878-9163-b8f9a0b8c2c9]633;C=== Verifica Ramp Final value nei config ===
+
+--- cases/naca0012/config_cgrid_isa.json ---
+  Ramp Final value: 112.0
+  Ramp Load time:   1.0
+  Inlet velocity:   112.0
+  Time step:        5e-3
+  Final time:       5.0
+
+--- cases/naca0012/config_cgrid_quicktest.json ---
+  Ramp Final value: 112.0
+  Ramp Load time:   1.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       1.5
+
+--- cases/naca0012/config_cgrid_smokefix.json ---
+  Ramp Final value: 112.0
+  Ramp Load time:   1.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       0.5
+
+--- cases/naca0012/config_isa_aoa_0.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m10.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m12.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m14.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m2.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m4.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m6.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m8.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p10.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p12.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p14.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p4.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p6.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p8.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_template.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_airfoil_stepC.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   1.0
+  Inlet velocity:   1.0
+  Time step:        5e-3
+  Final time:       5.0
+
+--- cases/naca0012/config_airfoil_stepC_v2.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   1.0
+  Inlet velocity:   1.0
+  Time step:        5e-4
+  Final time:       5.0
+
+--- cases/naca0012/config_airfoil_stepC_v3.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   1.0
+  Time step:        2.5e-4
+  Final time:       5.0
+
+--- cases/naca0012/config_cgrid_isa.json ---
+  Ramp Final value: 112.0
+  Ramp Load time:   1.0
+  Inlet velocity:   112.0
+  Time step:        5e-3
+  Final time:       5.0
+
+--- cases/naca0012/config_cgrid_quicktest.json ---
+  Ramp Final value: 112.0
+  Ramp Load time:   1.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       1.5
+
+--- cases/naca0012/config_cgrid_smokefix.json ---
+  Ramp Final value: 112.0
+  Ramp Load time:   1.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       0.5
+
+--- cases/naca0012/config_isa_aoa_0.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m10.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m12.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m14.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m2.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m4.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m6.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_m8.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p10.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p12.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p14.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p4.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p6.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_p8.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_isa_aoa_template.json ---
+  Ramp Final value: 1.0
+  Ramp Load time:   2.0
+  Inlet velocity:   112.0
+  Time step:        1e-3
+  Final time:       8.0
+
+--- cases/naca0012/config_smoke.json ---
+  Ramp Final value: None
+  Ramp Load time:   None
+  Inlet velocity:   None
+  Time step:        1e-2
+  Final time:       0.1
+
+--- cases/naca0012/config_smoke_v2.json ---
+  Ramp Final value: None
+  Ramp Load time:   None
+  Inlet velocity:   None
+  Time step:        5e-3
+  Final time:       0.1
+
+--- cases/naca0012/config_stepB.json ---
+  Ramp Final value: None
+  Ramp Load time:   None
+  Inlet velocity:   None
+  Time step:        5e-3
+  Final time:       20.0
+
+--- cases/naca0012/config_stepB_v2.json ---
+  Ramp Final value: None
+  Ramp Load time:   None
+  Inlet velocity:   None
+  Time step:        5e-3
+  Final time:       5.0
+
+=== Mesh check ===
+-rw-rw-r-- 1 u10834099 u10834099 2.9M Apr 24 16:00 cases/naca0012/mesh.msh
+72740
+
+=== Binary check ===
+-rwxrwxr-x 1 u10834099 u10834099 622400 Apr 19 15:56 external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil

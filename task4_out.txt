@@ -1,0 +1,19 @@
+]633;E;} > task4_out.txt 2>&1;86863cd7-2dc1-4878-9163-b8f9a0b8c2c9]633;C=== Files creati ===
+-rw-r--r-- 1 u10834099 u10834099 2018 Apr 25 21:40 cases/naca0012/config_cgrid_smokefix.json
+-rw-r--r-- 1 u10834099 u10834099 1262 Apr 25 21:40 job_run_cgrid_smokefix.pbs
+
+=== JSON valido? ===
+OK
+
+=== PBS sintassi ===
+OK
+
+=== Parametri principali nel config ===
+Ramp Final value: 112.0  (must be 112.0)
+Time step:        1e-3
+Final time:       0.5
+
+=== PBS walltime e cores ===
+#PBS -l select=1:ncpus=16:mem=64gb
+#PBS -l walltime=03:00:00
+    mpirun -n 16 /work/$EXEC -f /work/$CONFIG > /work/$RUN_DIR/solver.log 2>&1

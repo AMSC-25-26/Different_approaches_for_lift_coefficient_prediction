@@ -33,7 +33,7 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/work/cases/naca0012/mesh.msh",
+                "Filename": "/work/cases/naca0012/mesh_oldbutcorrect.msh",
                 "Scaling factor": "1"
             }
         },
@@ -60,7 +60,7 @@
             "Non-linearity treatment": "Implicit"
         },
         "Output": {
-            "Save output every n timesteps": "1"
+            "Save output every n timesteps": "10"
         }
     }
 }
