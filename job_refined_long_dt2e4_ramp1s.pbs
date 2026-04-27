@@ -1,7 +1,7 @@
 #!/bin/bash
 #PBS -N lifex_ref_ramp1s_dt2e4
 #PBS -l select=1:ncpus=28:mem=128gb
-#PBS -l walltime=08:00:00
+#PBS -l walltime=24:00:00
 #PBS -q cpu
 
 set -euo pipefail

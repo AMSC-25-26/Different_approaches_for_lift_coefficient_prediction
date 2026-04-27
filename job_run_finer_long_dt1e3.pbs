@@ -1,0 +1,34 @@
+#!/bin/bash
+#PBS -N lifex_finer_dt1e3
+#PBS -l select=1:ncpus=16:mem=64gb
+#PBS -l walltime=04:00:00
+#PBS -q cpu
+
+set -euo pipefail
+
+cd $PBS_O_WORKDIR
+SIF=containers/lifex_env.sif
+EXEC=external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil
+CONFIG=cases/naca0012/config_finer_long_dt1e3.json
+RUN_DIR=output/naca0012_finer_long_dt1e3_$(date +%Y%m%d_%H%M%S)
+
+mkdir -p $RUN_DIR
+cp $CONFIG $RUN_DIR/config_used.json
+
+apptainer exec --cleanenv \
+  --bind $PBS_O_WORKDIR:/work \
+  --bind $PBS_O_WORKDIR:/workspace \
+  $SIF bash -c "
+    source /opt/lifex-env/configuration/enable_lifex.sh
+    export LD_LIBRARY_PATH=/workspace/external/lifex-public/build_2d/lib:\$LD_LIBRARY_PATH
+    cd /work/$RUN_DIR
+    mpirun -n 16 /work/$EXEC -f /work/$CONFIG > /work/$RUN_DIR/solver.log 2>&1
+  "
+
+echo "=== Run completato: $RUN_DIR ==="
+echo "=== Step count ==="
+grep -c "Fluid dynamics timestep number" $RUN_DIR/solver.log
+echo "=== force.csv last 10 ==="
+tail -10 $RUN_DIR/force.csv
+echo "=== Errors ==="
+grep -iE "error|aborting|failed|exception|diverge" $RUN_DIR/solver.log | head -5 || echo "None"
