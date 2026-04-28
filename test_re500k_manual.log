@@ -1,0 +1,43 @@
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+  what():  [/opt/lifex-env/tmp/src/dealii-9.7.1/bundled/taskflow-3.10.0/taskflow/core/executor.hpp:1145] executor must define at least one worker
+
+===================================================================================
+=   BAD TERMINATION OF ONE OF YOUR APPLICATION PROCESSES
+=   PID 982177 RUNNING AT cpu01.mate.polimi.it
+=   EXIT CODE: 6
+=   CLEANING UP REMAINING PROCESSES
+=   YOU CAN IGNORE THE BELOW CLEANUP MESSAGES
+===================================================================================
+YOUR APPLICATION TERMINATED WITH THE EXIT STRING: Terminated (signal 15)
+This typically refers to a problem with your application.
+Please see the FAQ page for debugging suggestions

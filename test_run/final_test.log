@@ -1,0 +1,44 @@
+
+
+--------------------------------------------------------------
+Exception on processing: 
+
+--------------------------------------------------------
+An error occurred in line <588> of file </opt/lifex-env/tmp/src/dealii-9.7.1/source/base/parameter_handler.cc> in function
+    virtual void dealii::ParameterHandler::parse_input(const string&, const string&, bool, bool)
+The violated condition was: 
+    is
+Additional information: 
+    Could not open file lifex_example_fluid_dynamics_airfoil.prm.
+    
+    If this happens during an operation that tries to read data: you may
+    be trying to read from a file that doesn't exist or that is not
+    readable given its file permissions.
+    
+    If this happens during an operation that tries to write data: you may
+    be trying to write to a file to which file or directory permissions do
+    not allow you to write. A typical example is where you specify an
+    output file in a directory that does not exist.
+
+Stacktrace:
+-----------
+#0  /opt/lifex-env/deal.II-9.7.1/lib/libdeal_II.so.9.7.1: dealii::ParameterHandler::parse_input(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, bool, bool)
+#1  /workspace/external/lifex-public/build_2d/lib/liblifex_core.so.2.1.0: lifex::ParamHandler::parse()
+#2  /workspace/external/lifex-public/build_2d/lib/liblifex_core.so.2.1.0: lifex::utils::MeshHandler<2, 2>::parse_parameters(lifex::ParamHandler&)
+#3  /workspace/external/lifex-public/build_2d/lib/liblifex_physics_fluiddynamics.so.2.1.0: lifex::FluidDynamics::parse_parameters(lifex::ParamHandler&)
+#4  /workspace/external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil: lifex::examples::ExampleFluidDynamicsAirfoil::parse_parameters(lifex::ParamHandler&)
+#5  /workspace/external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil: main
+--------------------------------------------------------
+
+Aborting!
+--------------------------------------------------------------
+
+
++------------------------------------------------------------+------------+------------+
+| Total wallclock time elapsed since start                   |     0.216s |            |
+|                                                            |            |            |
+| Section                                        | no. calls |  wall time | % of total |
++------------------------------------------------+-----------+------------+------------+
+| *** Run: lifex_example_fluid_dynamics_airfoil  |         1 |     0.213s |        99% |
++------------------------------------------------+-----------+------------+------------+
+
