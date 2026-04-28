@@ -1,0 +1,30 @@
+#!/bin/bash
+#PBS -N lifex_re5m_128c
+#PBS -l select=4:ncpus=32:mpiprocs=32:mem=128gb
+#PBS -l walltime=24:00:00
+#PBS -q cpu
+#PBS -j oe
+
+set -euo pipefail
+
+cd $PBS_O_WORKDIR
+SIF=containers/lifex_env.sif
+EXEC=external/lifex-public/build_2d/examples/fluid_dynamics_airfoil/lifex_example_fluid_dynamics_airfoil
+CONFIG=cases/naca0012/config_prod_re5m_128core.json
+RUN_DIR=output/naca0012_prod_re5m_128c_$(date +%Y%m%d_%H%M%S)
+
+mkdir -p $RUN_DIR
+cp $CONFIG $RUN_DIR/config_used.json
+
+# Extract hostfile to see which nodes were assigned.
+cat $PBS_NODEFILE > $RUN_DIR/nodes.txt
+
+apptainer exec --cleanenv \
+  --bind $PBS_O_WORKDIR:/work \
+  --bind $PBS_O_WORKDIR:/workspace \
+  $SIF bash -c "
+    source /opt/lifex-env/configuration/enable_lifex.sh
+    export LD_LIBRARY_PATH=/workspace/external/lifex-public/build_2d/lib:\$LD_LIBRARY_PATH
+    cd /work/$RUN_DIR
+    mpirun -n 128 /workspace/$EXEC /workspace/$CONFIG
+  " > $RUN_DIR/solver.log 2>&1
