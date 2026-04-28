@@ -1,0 +1,72 @@
+{
+    "Example fluid dynamics airfoil": {
+        "Boundary conditions": {
+            "Airfoil wall tag": "3",
+            "Inlet tag": "1",
+            "Outlet tag": "2",
+            "Farfield top tag": "4",
+            "Farfield bottom tag": "5",
+            "Obstacle characteristic length": "1.0",
+            "Angle of attack": "0.0",
+            "Freestream": {
+                "Time evolution": "Ramp",
+                "Space distribution": "Freestream",
+                "Ramp": {
+                    "Initial value": "0.0",
+                    "Final value": "1.0",
+                    "Start time": "0.0",
+                    "Load time": "1.0"
+                },
+                "Freestream": {
+                    "Angle of attack": "0.0"
+                }
+            }
+        },
+        "Aerodynamics coefficients": {
+            "Inlet velocity": "1.0",
+            "Obstacle characteristic surface area": "1.0",
+            "Output filename": "force_re5m_28c_oldmesh.csv"
+        }
+    },
+    "Fluid dynamics": {
+        "Mesh and space discretization": {
+            "Mesh type": "File",
+            "Element type": "Hex",
+            "Number of refinements": "0",
+            "File": {
+                "Filename": "/workspace/cases/naca0012/mesh_oldbutcorrect.msh",
+                "Scaling factor": "1"
+            }
+        },
+        "Backflow stabilization": {
+            "Type": "Inertial",
+            "Beta": 0.5,
+            "Tags of backflow stabilized Neumann boundaries": "2"
+        },
+        "Linear solver": {
+            "Maximum number of iterations": "200000",
+            "GMRES": {
+                "Maximum basis size": "50"
+            }
+        },
+        "Non-linear solver": {
+            "Linearized": "false",
+            "Absolute residual tolerance": "1e-6",
+            "Maximum number of iterations": "15"
+        },
+        "Physical constants and models": {
+            "Density": "1000",
+            "Viscosity": "0.0002",
+            "Diffusion term formulation": "SymGrad-Grad"
+        },
+        "Time solver": {
+            "Final time": "5.0",
+            "Time step": "5e-4",
+            "BDF order": "2",
+            "Non-linearity treatment": "Implicit"
+        },
+        "Output": {
+            "Save output every n timesteps": "250"
+        }
+    }
+}

@@ -1,0 +1,18 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -l nodes=1:ppn=28
+#PBS -l walltime=24:00:00
+#PBS -q cpu
+#PBS -N lifex_old_dt1e3_def
+#PBS -e error_def.log
+#PBS -o output_def.log
+
+cd $PBS_O_WORKDIR
+
+# Create output directory
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+OUT_DIR="output/oldmesh_dt1e3_default_${TIMESTAMP}"
+mkdir -p $OUT_DIR
+
+# Run the simulation
+apptainer exec --bind $PWD:/workspace /containers/lifex_env.sif bash -c "source /usr/local/bin/enable_lifex.sh && cd /workspace && ./external/lifex-public/build/examples/fluid_dynamics_airfoil/lifex_fluid_dynamics_airfoil /workspace/cases/naca0012/config_oldmesh_dt1e3_default.json > $OUT_DIR/solver.log 2>&1"

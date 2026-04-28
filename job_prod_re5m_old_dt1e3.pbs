@@ -1,0 +1,19 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -l nodes=1:ppn=28
+#PBS -l walltime=24:00:00
+#PBS -q cpu
+#PBS -N lifex_re5m_old_dt1e3
+#PBS -e error.log
+#PBS -o output.log
+
+cd $PBS_O_WORKDIR
+
+# Create output directory based on job name and timestamp
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+JOB_NAME="naca0012_prod_re5m_old_dt1e3_10k"
+OUT_DIR="output/${JOB_NAME}_${TIMESTAMP}"
+mkdir -p $OUT_DIR
+
+# Run the simulation
+apptainer exec --bind $PWD:/workspace /containers/lifex_env.sif bash -c "source /usr/local/bin/enable_lifex.sh && cd /workspace && ./external/lifex-public/build/examples/fluid_dynamics_airfoil/lifex_fluid_dynamics_airfoil /workspace/cases/naca0012/config_prod_re5m_28core_oldmesh_dt1e3.json > $OUT_DIR/solver.log 2>&1"
