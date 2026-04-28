@@ -7,14 +7,15 @@
             "Farfield top tag": "4",
             "Farfield bottom tag": "5",
             "Obstacle characteristic length": "1.0",
+            "Angle of attack": "0.0",
             "Freestream": {
                 "Time evolution": "Ramp",
                 "Space distribution": "Freestream",
                 "Ramp": {
                     "Initial value": "0.0",
-                    "Final value": "11.2",
+                    "Final value": "1.0",
                     "Start time": "0.0",
-                    "Load time": "2.0"
+                    "Load time": "1.0"
                 },
                 "Freestream": {
                     "Angle of attack": "0.0"
@@ -22,9 +23,9 @@
             }
         },
         "Aerodynamics coefficients": {
-            "Inlet velocity": "11.2",
+            "Inlet velocity": "112.0",
             "Obstacle characteristic surface area": "1.0",
-            "Output filename": "force.csv"
+            "Output filename": "force_new_method.csv"
         }
     },
     "Fluid dynamics": {
@@ -33,34 +34,39 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/work/cases/naca0012/mesh_refined.msh",
+                "Filename": "/workspace/cases/naca0012/mesh.msh",
                 "Scaling factor": "1"
             }
         },
-        "Non-linear solver": {
-            "Linearized": "false"
+        "Backflow stabilization": {
+            "Type": "Inertial",
+            "Beta": 0.5,
+            "Tags of backflow stabilized Neumann boundaries": "2"
         },
         "Linear solver": {
-            "Maximum number of iterations": "20000",
-            "Tolerance": "1e-5",
-            "Reduction": "1e-5"
+            "Maximum number of iterations": "200000",
+            "GMRES": {
+                "Maximum basis size": "50"
+            }
+        },
+        "Non-linear solver": {
+            "Linearized": "false",
+            "Absolute residual tolerance": "1e-6",
+            "Maximum number of iterations": "15"
         },
         "Physical constants and models": {
             "Density": "0.74",
-            "Viscosity": "1.62e-5"
-        },
-        "Stabilization and turbulence models": {
-            "Stabilization method": "SUPG-PSPG",
-            "Turbulence model": "VMS-LES"
+            "Viscosity": "1.62e-5",
+            "Diffusion term formulation": "SymGrad-Grad"
         },
         "Time solver": {
-            "Final time": "0.5",
+            "Final time": "4.0",
             "Time step": "2e-4",
             "BDF order": "2",
             "Non-linearity treatment": "Implicit"
         },
         "Output": {
-            "Save output every n timesteps": "25"
+            "Save output every n timesteps": "10"
         }
     }
 }
