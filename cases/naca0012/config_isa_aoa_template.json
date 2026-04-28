@@ -33,7 +33,7 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/work/cases/naca0012/mesh_oldbutcorrect.msh",
+                "Filename": "/work/cases/naca0012/mesh.msh",
                 "Scaling factor": "1"
             }
         },
