@@ -13,6 +13,7 @@
 #include <cassert>
 #include <cmath>
 #include <fstream>
+#include <mpi.h>
 
 void test_flatten_layer_forward_backward() {
     std::cout << "\n--- Testing FlattenLayer (Forward & Backward) ---" << std::endl;
@@ -403,7 +404,7 @@ void test_cnn_model_orchestrator() {
     assert(pred_shape.size() == 2);
     assert(pred_shape[0] == 2 && pred_shape[1] == 1);
 
-    const std::string export_path = "/tmp/cnn_model_export_test.bin";
+    const std::string export_path = "weights/cnn_model_export_test.bin";
     model.export_weights(export_path);
     std::ifstream in(export_path, std::ios::binary);
     assert(in.good());
@@ -411,7 +412,14 @@ void test_cnn_model_orchestrator() {
     std::cout << "CNNModel forward/backward/update/predict/export all working!" << std::endl;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    MPI_Init(&argc, &argv);
+
+    int rank = 0;
+    int world_size = 1;
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &world_size);
+
     try {
         test_flatten_layer_forward_backward();
         test_concatenate_layer_forward_backward();
@@ -421,10 +429,15 @@ int main() {
         test_simm_loss_forward_backward();
         test_training_phase_with_adam();
         test_cnn_model_orchestrator();
-        std::cout << "\nAll phase tests passed!" << std::endl;
+        std::cout << "\nAll phase tests passed on rank " << rank
+                  << " (world size " << world_size << ")!" << std::endl;
     } catch (const std::exception& e) {
-        std::cerr << "Test failed with exception: " << e.what() << std::endl;
+        std::cerr << "Test failed with exception on rank " << rank
+                  << ": " << e.what() << std::endl;
+        MPI_Finalize();
         return 1;
     }
+
+    MPI_Finalize();
     return 0;
 }

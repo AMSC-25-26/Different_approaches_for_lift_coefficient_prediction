@@ -4,6 +4,8 @@
 #include "DenseLayer.hpp"
 #include "Loss.hpp"
 #include <fstream>
+#include <limits>
+#include <mpi.h>
 #include <stdexcept>
 
 namespace {
@@ -44,6 +46,50 @@ void write_layer_params(std::ofstream& out, const std::shared_ptr<Layer>& layer)
     write_tensor_data(out, weights);
     write_tensor_data(out, biases);
 }
+
+//////////////////////
+
+bool mpi_ready() {
+    int initialized = 0;
+    MPI_Initialized(&initialized);
+    return initialized != 0;
+}
+
+int mpi_world_size() {
+    int world_size = 1;
+    MPI_Comm_size(MPI_COMM_WORLD, &world_size);
+    return world_size;
+}
+
+int checked_mpi_count(size_t count) {
+    if (count > static_cast<size_t>(std::numeric_limits<int>::max())) {
+        throw std::runtime_error("MPI buffer too large for int-based count.");
+    }
+    return static_cast<int>(count);
+}
+
+void allreduce_average(float* grad, size_t count, int world_size) {
+    if (!grad || count == 0 || world_size <= 1) {
+        return;
+    }
+    const int mpi_count = checked_mpi_count(count);
+    MPI_Allreduce(MPI_IN_PLACE, grad, mpi_count, MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD);
+    const float inv_world = 1.0f / static_cast<float>(world_size);
+    for (size_t i = 0; i < count; ++i) {
+        grad[i] *= inv_world;
+    }
+}
+
+void broadcast_buffer(float* data, size_t count, int root_rank) {
+    if (!data || count == 0) {
+        return;
+    }
+    const int mpi_count = checked_mpi_count(count);
+    MPI_Bcast(data, mpi_count, MPI_FLOAT, root_rank, MPI_COMM_WORLD);
+}
+
+//////////////////////
+
 } // namespace
 
 CNNModel::CNNModel(std::shared_ptr<Optimizer> optimizer_ptr, float lambda_val)
@@ -136,6 +182,110 @@ void CNNModel::update() {
     }
 }
 
+//////////////////////
+
+void CNNModel::synchronize_gradients() {
+    if (!mpi_ready()) {
+        return;
+    }
+
+    const int world_size = mpi_world_size();
+    if (world_size <= 1) {
+        return;
+    }
+
+    auto sync_layer = [&](const std::shared_ptr<Layer>& layer) {
+        if (!layer) {
+            return;
+        }
+
+        if (auto conv = std::dynamic_pointer_cast<Conv2DLayer>(layer)) {
+            auto weights = conv->get_weights_tensor();
+            auto biases = conv->get_biases_tensor();
+            if (weights) {
+                allreduce_average(weights->get_grad(), weights->size(), world_size);
+            }
+            if (biases) {
+                allreduce_average(biases->get_grad(), biases->size(), world_size);
+            }
+            return;
+        }
+
+        if (auto dense = std::dynamic_pointer_cast<DenseLayer>(layer)) {
+            auto weights = dense->get_weights_tensor();
+            auto biases = dense->get_biases_tensor();
+            if (weights) {
+                allreduce_average(weights->get_grad(), weights->size(), world_size);
+            }
+            if (biases) {
+                allreduce_average(biases->get_grad(), biases->size(), world_size);
+            }
+        }
+    };
+
+    for (const auto& layer : conv_blocks) {
+        sync_layer(layer);
+    }
+    sync_layer(concatenate_layer);
+    for (const auto& layer : dense_blocks) {
+        sync_layer(layer);
+    }
+}
+
+void CNNModel::broadcast_initial_weights(int root_rank) {
+    if (!mpi_ready()) {
+        return;
+    }
+
+    const int world_size = mpi_world_size();
+    if (world_size <= 1) {
+        return;
+    }
+    if (root_rank < 0 || root_rank >= world_size) {
+        throw std::invalid_argument("broadcast_initial_weights root_rank is out of range.");
+    }
+
+    auto broadcast_layer = [&](const std::shared_ptr<Layer>& layer) {
+        if (!layer) {
+            return;
+        }
+
+        if (auto conv = std::dynamic_pointer_cast<Conv2DLayer>(layer)) {
+            auto weights = conv->get_weights_tensor();
+            auto biases = conv->get_biases_tensor();
+            if (weights) {
+                broadcast_buffer(weights->get_data(), weights->size(), root_rank);
+            }
+            if (biases) {
+                broadcast_buffer(biases->get_data(), biases->size(), root_rank);
+            }
+            return;
+        }
+
+        if (auto dense = std::dynamic_pointer_cast<DenseLayer>(layer)) {
+            auto weights = dense->get_weights_tensor();
+            auto biases = dense->get_biases_tensor();
+            if (weights) {
+                broadcast_buffer(weights->get_data(), weights->size(), root_rank);
+            }
+            if (biases) {
+                broadcast_buffer(biases->get_data(), biases->size(), root_rank);
+            }
+        }
+    };
+
+    for (const auto& layer : conv_blocks) {
+        broadcast_layer(layer);
+    }
+    broadcast_layer(concatenate_layer);
+    for (const auto& layer : dense_blocks) {
+        broadcast_layer(layer);
+    }
+}
+
+//////////////////////
+
+
 float CNNModel::train_step(std::shared_ptr<Tensor> sdf_batch,
                            std::shared_ptr<Tensor> scalar_batch,
                            std::shared_ptr<Tensor> target_batch) {
@@ -165,6 +315,7 @@ float CNNModel::train_step(std::shared_ptr<Tensor> sdf_batch,
     auto loss_grad = Loss::simm_backward(preds, target_batch, alphas, _lambda_val);
 
     backward(loss_grad);
+    synchronize_gradients(); //!
     update();
     return loss;
 }
