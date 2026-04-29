@@ -47,8 +47,7 @@ void write_layer_params(std::ofstream& out, const std::shared_ptr<Layer>& layer)
     write_tensor_data(out, biases);
 }
 
-//////////////////////
-
+// this is need to advise that the process is starting
 bool mpi_ready() {
     int initialized = 0;
     MPI_Initialized(&initialized);
@@ -56,11 +55,12 @@ bool mpi_ready() {
 }
 
 int mpi_world_size() {
-    int world_size = 1;
+    int world_size = 1; // number of processors active
     MPI_Comm_size(MPI_COMM_WORLD, &world_size);
     return world_size;
 }
 
+// checks if the count can fit in an int for MPI calls
 int checked_mpi_count(size_t count) {
     if (count > static_cast<size_t>(std::numeric_limits<int>::max())) {
         throw std::runtime_error("MPI buffer too large for int-based count.");
@@ -73,7 +73,8 @@ void allreduce_average(float* grad, size_t count, int world_size) {
         return;
     }
     const int mpi_count = checked_mpi_count(count);
-    MPI_Allreduce(MPI_IN_PLACE, grad, mpi_count, MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, grad, mpi_count, MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD); // sum in place
+    // we average the gradients across all processes (since we sum them in-place, we can just scale by the world size)
     const float inv_world = 1.0f / static_cast<float>(world_size);
     for (size_t i = 0; i < count; ++i) {
         grad[i] *= inv_world;
@@ -87,9 +88,6 @@ void broadcast_buffer(float* data, size_t count, int root_rank) {
     const int mpi_count = checked_mpi_count(count);
     MPI_Bcast(data, mpi_count, MPI_FLOAT, root_rank, MPI_COMM_WORLD);
 }
-
-//////////////////////
-
 } // namespace
 
 CNNModel::CNNModel(std::shared_ptr<Optimizer> optimizer_ptr, float lambda_val)
@@ -182,8 +180,6 @@ void CNNModel::update() {
     }
 }
 
-//////////////////////
-
 void CNNModel::synchronize_gradients() {
     if (!mpi_ready()) {
         return;
@@ -195,10 +191,6 @@ void CNNModel::synchronize_gradients() {
     }
 
     auto sync_layer = [&](const std::shared_ptr<Layer>& layer) {
-        if (!layer) {
-            return;
-        }
-
         if (auto conv = std::dynamic_pointer_cast<Conv2DLayer>(layer)) {
             auto weights = conv->get_weights_tensor();
             auto biases = conv->get_biases_tensor();
@@ -223,10 +215,11 @@ void CNNModel::synchronize_gradients() {
         }
     };
 
+    // for each conv block layer
     for (const auto& layer : conv_blocks) {
         sync_layer(layer);
     }
-    sync_layer(concatenate_layer);
+    // for the dense block layer
     for (const auto& layer : dense_blocks) {
         sync_layer(layer);
     }
@@ -246,9 +239,6 @@ void CNNModel::broadcast_initial_weights(int root_rank) {
     }
 
     auto broadcast_layer = [&](const std::shared_ptr<Layer>& layer) {
-        if (!layer) {
-            return;
-        }
 
         if (auto conv = std::dynamic_pointer_cast<Conv2DLayer>(layer)) {
             auto weights = conv->get_weights_tensor();
@@ -277,14 +267,10 @@ void CNNModel::broadcast_initial_weights(int root_rank) {
     for (const auto& layer : conv_blocks) {
         broadcast_layer(layer);
     }
-    broadcast_layer(concatenate_layer);
     for (const auto& layer : dense_blocks) {
         broadcast_layer(layer);
     }
 }
-
-//////////////////////
-
 
 float CNNModel::train_step(std::shared_ptr<Tensor> sdf_batch,
                            std::shared_ptr<Tensor> scalar_batch,
@@ -315,7 +301,7 @@ float CNNModel::train_step(std::shared_ptr<Tensor> sdf_batch,
     auto loss_grad = Loss::simm_backward(preds, target_batch, alphas, _lambda_val);
 
     backward(loss_grad);
-    synchronize_gradients(); //!
+    synchronize_gradients();
     update();
     return loss;
 }

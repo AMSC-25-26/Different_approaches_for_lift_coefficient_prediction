@@ -3,8 +3,10 @@ Use these commands from your terminal:
 ```cd CNN/```
 2. 
 ```clang++ -std=c++20 *.cpp -o cnn_executable```
-the alternative is:
+or in alternative:
 ```g++ -std=c++20 *.cpp -o cnn_executable```
+If you have MPI installed and want to run in parallel, you can use:
+```mpic++ -std=c++20 *.cpp -o cnn_executable```
 3. 
 ```./cnn_executable```
 

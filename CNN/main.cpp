@@ -381,6 +381,8 @@ void test_cnn_model_orchestrator() {
     model.add_dense_layer(std::make_shared<DenseLayer>(6, 4));
     model.add_dense_layer(std::make_shared<LeakyReLULayer>(0.05f));
     model.add_dense_layer(std::make_shared<DenseLayer>(4, 1));
+    
+    model.broadcast_initial_weights(0);
 
     auto sdf_batch = std::make_shared<Tensor>(std::vector<size_t>{2, 1, 3, 3});
     auto scalar_batch = std::make_shared<Tensor>(std::vector<size_t>{2, 2});

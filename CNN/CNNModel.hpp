@@ -27,8 +27,8 @@ class CNNModel {
                                     std::shared_ptr<Tensor> scalar_input);
     void backward(std::shared_ptr<Tensor> loss_grad);
     void update();
-    void synchronize_gradients(); //!
-    void broadcast_initial_weights(int root_rank); //!
+    void synchronize_gradients();
+    void broadcast_initial_weights(int root_rank);
 
     float train_step(std::shared_ptr<Tensor> sdf_batch,
                      std::shared_ptr<Tensor> scalar_batch,
