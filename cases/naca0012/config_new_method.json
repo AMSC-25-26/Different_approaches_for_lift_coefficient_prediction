@@ -7,7 +7,6 @@
             "Farfield top tag": "4",
             "Farfield bottom tag": "5",
             "Obstacle characteristic length": "1.0",
-            "Angle of attack": "0.0",
             "Freestream": {
                 "Time evolution": "Ramp",
                 "Space distribution": "Freestream",
@@ -15,7 +14,7 @@
                     "Initial value": "0.0",
                     "Final value": "1.0",
                     "Start time": "0.0",
-                    "Load time": "1.0"
+                    "Load time": "2.0"
                 },
                 "Freestream": {
                     "Angle of attack": "0.0"
@@ -34,39 +33,42 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/workspace/cases/naca0012/mesh.msh",
+                "Filename": "/workspace/cases/naca0012/mesh_new_finer.msh",
                 "Scaling factor": "1"
             }
         },
-        "Backflow stabilization": {
-            "Type": "Inertial",
-            "Beta": 0.5,
-            "Tags of backflow stabilized Neumann boundaries": "2"
+        "Non-linear solver": {
+            "Linearized": "false"
         },
         "Linear solver": {
-            "Maximum number of iterations": "200000",
+            "Maximum number of iterations": "100000",
+            "Tolerance": "1e-4",
+            "Reduction": "1e-4",
             "GMRES": {
                 "Maximum basis size": "50"
             }
         },
-        "Non-linear solver": {
-            "Linearized": "false",
-            "Absolute residual tolerance": "1e-6",
-            "Maximum number of iterations": "15"
-        },
         "Physical constants and models": {
             "Density": "0.74",
-            "Viscosity": "1.62e-5",
-            "Diffusion term formulation": "SymGrad-Grad"
+            "Viscosity": "1.62e-5"
+        },
+        "Stabilization and turbulence models": {
+            "Stabilization method": "SUPG-PSPG",
+            "Turbulence model": "VMS-LES"
         },
         "Time solver": {
             "Final time": "4.0",
-            "Time step": "2e-4",
+            "Time step": "1e-3",
             "BDF order": "2",
             "Non-linearity treatment": "Implicit"
         },
         "Output": {
             "Save output every n timesteps": "10"
+        },
+        "Backflow stabilization": {
+            "Type": "Inertial",
+            "Beta": 0.5,
+            "Tags of backflow stabilized Neumann boundaries": "2"
         }
     }
 }
