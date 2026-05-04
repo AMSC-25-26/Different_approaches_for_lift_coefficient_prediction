@@ -12,9 +12,9 @@
                 "Space distribution": "Freestream",
                 "Ramp": {
                     "Initial value": "0.0",
-                    "Final value": "1.0",
+                    "Final value": "112.0",
                     "Start time": "0.0",
-                    "Load time": "2.0"
+                    "Load time": "5.0"
                 },
                 "Freestream": {
                     "Angle of attack": "0.0"
@@ -33,7 +33,7 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/workspace/cases/naca0012/mesh_new_finer.msh",
+                "Filename": "/workspace/cases/naca0012/mesh_oldbutcorrect.msh",
                 "Scaling factor": "1"
             }
         },
@@ -42,10 +42,10 @@
         },
         "Linear solver": {
             "Maximum number of iterations": "100000",
-            "Tolerance": "1e-4",
-            "Reduction": "1e-4",
+            "Tolerance": "1e-3",
+            "Reduction": "1e-3",
             "GMRES": {
-                "Maximum basis size": "50"
+                "Maximum basis size": "500"
             }
         },
         "Physical constants and models": {
@@ -58,7 +58,7 @@
         },
         "Time solver": {
             "Final time": "4.0",
-            "Time step": "1e-3",
+            "Time step": "1e-4",
             "BDF order": "2",
             "Non-linearity treatment": "Implicit"
         },

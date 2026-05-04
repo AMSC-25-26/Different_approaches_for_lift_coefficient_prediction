@@ -12,9 +12,9 @@
                 "Space distribution": "Freestream",
                 "Ramp": {
                     "Initial value": "0.0",
-                    "Final value": "1.0",
+                    "Final value": "112.0",
                     "Start time": "0.0",
-                    "Load time": "2.0"
+                    "Load time": "5.0"
                 },
                 "Freestream": {
                     "Angle of attack": "-6"
@@ -24,7 +24,7 @@
         "Aerodynamics coefficients": {
             "Inlet velocity": "112.0",
             "Obstacle characteristic surface area": "1.0",
-            "Output filename": "force.csv"
+            "Output filename": "force_new_method.csv"
         }
     },
     "Fluid dynamics": {
@@ -33,7 +33,7 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/work/cases/naca0012/mesh_oldbutcorrect.msh",
+                "Filename": "/workspace/cases/naca0012/mesh_oldbutcorrect.msh",
                 "Scaling factor": "1"
             }
         },
@@ -41,9 +41,12 @@
             "Linearized": "false"
         },
         "Linear solver": {
-            "Maximum number of iterations": "20000",
-            "Tolerance": "1e-4",
-            "Reduction": "1e-4"
+            "Maximum number of iterations": "100000",
+            "Tolerance": "1e-3",
+            "Reduction": "1e-3",
+            "GMRES": {
+                "Maximum basis size": "500"
+            }
         },
         "Physical constants and models": {
             "Density": "0.74",
@@ -54,13 +57,18 @@
             "Turbulence model": "VMS-LES"
         },
         "Time solver": {
-            "Final time": "8.0",
-            "Time step": "1e-3",
+            "Final time": "4.0",
+            "Time step": "5e-4",
             "BDF order": "2",
             "Non-linearity treatment": "Implicit"
         },
         "Output": {
             "Save output every n timesteps": "10"
+        },
+        "Backflow stabilization": {
+            "Type": "Inertial",
+            "Beta": 0.5,
+            "Tags of backflow stabilized Neumann boundaries": "2"
         }
     }
 }
