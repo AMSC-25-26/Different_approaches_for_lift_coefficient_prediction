@@ -1,0 +1,74 @@
+{
+    "Example fluid dynamics airfoil": {
+        "Boundary conditions": {
+            "Airfoil wall tag": "3",
+            "Inlet tag": "1",
+            "Outlet tag": "2",
+            "Farfield top tag": "4",
+            "Farfield bottom tag": "5",
+            "Obstacle characteristic length": "1.0",
+            "Freestream": {
+                "Time evolution": "Ramp",
+                "Space distribution": "Freestream",
+                "Ramp": {
+                    "Initial value": "0.0",
+                    "Final value": "112.0",
+                    "Start time": "0.0",
+                    "Load time": "10.0"
+                },
+                "Freestream": {
+                    "Angle of attack": "0"
+                }
+            }
+        },
+        "Aerodynamics coefficients": {
+            "Inlet velocity": "112.0",
+            "Obstacle characteristic surface area": "1.0",
+            "Output filename": "force_new_method.csv"
+        }
+    },
+    "Fluid dynamics": {
+        "Mesh and space discretization": {
+            "Mesh type": "File",
+            "Element type": "Hex",
+            "Number of refinements": "0",
+            "File": {
+                "Filename": "/workspace/cases/naca0012/mesh_oldbutcorrect.msh",
+                "Scaling factor": "1"
+            }
+        },
+        "Non-linear solver": {
+            "Linearized": "false"
+        },
+        "Linear solver": {
+            "Maximum number of iterations": "100000",
+            "Tolerance": "1e-3",
+            "Reduction": "1e-3",
+            "GMRES": {
+                "Maximum basis size": "1000"
+            }
+        },
+        "Physical constants and models": {
+            "Density": "0.74",
+            "Viscosity": "1.62e-5"
+        },
+        "Stabilization and turbulence models": {
+            "Stabilization method": "SUPG-PSPG",
+            "Turbulence model": "VMS-LES"
+        },
+        "Time solver": {
+            "Final time": "16.0",
+            "Time step": "1e-4",
+            "BDF order": "2",
+            "Non-linearity treatment": "Implicit"
+        },
+        "Output": {
+            "Save output every n timesteps": "10"
+        },
+        "Backflow stabilization": {
+            "Type": "Inertial",
+            "Beta": 0.5,
+            "Tags of backflow stabilized Neumann boundaries": "2"
+        }
+    }
+}
