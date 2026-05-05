@@ -33,19 +33,19 @@ This report documents the C++ wrapper layer present in the current workspace tha
   $$L = -F_x\sin(\alpha) + F_y\cos(\alpha)$$
   
   The implementation is in [external/lifex-public/source/helpers/aerodynamic_coefficients_evaluator.hpp](external/lifex-public/source/helpers/aerodynamic_coefficients_evaluator.hpp#L55-L64).
-- **Coefficient normalization**: the evaluator computes dynamic pressure and normalizes by chord (unit span assumption) to produce $C_L$ and $C_D$:
+- **Coefficient normalization**: the evaluator computes dynamic pressure and normalizes by a configurable `reference_area` $S$ to produce $C_L$ and $C_D$:
   
-  $$q = \tfrac{1}{2}\,\rho V^2$$
-  $$C_L = L / (q\,c),\; C_D = D / (q\,c)$$
+  $$q = \tfrac{1}{2}\,\rho\,V_\infty^2, \qquad C_L = \frac{L}{q\,S}, \qquad C_D = \frac{D}{q\,S}$$
   
-  See [external/lifex-public/source/helpers/aerodynamic_coefficients_evaluator.hpp](external/lifex-public/source/helpers/aerodynamic_coefficients_evaluator.hpp#L66-L71).
+  The parameter `reference_area` replaces the previous `chord` argument; if the caller passes $S \le 0$ the evaluator falls back to the chord length. This generalises the normalization beyond the unit-span 2D assumption. See [external/lifex-public/source/helpers/aerodynamic_coefficients_evaluator.hpp](external/lifex-public/source/helpers/aerodynamic_coefficients_evaluator.hpp#L66-L71).
+- **Dynamic velocity**: $V_\infty$ passed to `compute_coefficients` is the instantaneous freestream velocity read from the BC time function at the current simulation time, not a fixed parameter. This ensures correct normalization throughout the simulation, in particular after the velocity ramp reaches its target value.
 - **Header-only design**: there is no corresponding `.cpp` file, and the helper CMake list does not compile it into a dedicated library target, implying it is intended for inlining from headers. See [external/lifex-public/source/helpers/CMakeLists.txt](external/lifex-public/source/helpers/CMakeLists.txt#L20-L35).
 
 ## Python Binding Layer (pybind11)
 - **Bindings are defined in a dedicated C++ translation unit**: `aerodynamics_wrap.cpp` includes pybind11 headers and the evaluator header, and provides `export_aerodynamics(py::module &m)` which registers the bindings. See [external/lifex-public/source/python/aerodynamics_wrap.cpp](external/lifex-public/source/python/aerodynamics_wrap.cpp#L1-L26).
 - **Exposed types**:
   - `AerodynamicResults` with read-only fields `lift`, `drag`, `cl`, and `cd` for Python-side inspection. See [external/lifex-public/source/python/aerodynamics_wrap.cpp](external/lifex-public/source/python/aerodynamics_wrap.cpp#L11-L15).
-  - `AerodynamicCoefficientsEvaluator` with a constructor taking a `const FluidDynamics &` and a `compute_aerodynamic_coefficients(...)` method mapped to the C++ `compute_coefficients`. See [external/lifex-public/source/python/aerodynamics_wrap.cpp](external/lifex-public/source/python/aerodynamics_wrap.cpp#L17-L26).
+  - `AerodynamicCoefficientsEvaluator` with a constructor taking a `const FluidDynamics &` and a `compute_aerodynamic_coefficients(...)` method mapped to the C++ `compute_coefficients`. The Python-side argument is named `reference_area` (previously `chord`) following the rename in commit `12ac68b`. See [external/lifex-public/source/python/aerodynamics_wrap.cpp](external/lifex-public/source/python/aerodynamics_wrap.cpp#L17-L26).
 
 ## Build/Integration Status (Evidence-Based)
 - **No Python subdirectory wired in source CMake**: the main source CMake adds only `core` and `helpers` plus the `physics_fluiddynamics` library. There is no `python/` subdirectory or pybind module target referenced there. See [external/lifex-public/source/CMakeLists.txt](external/lifex-public/source/CMakeLists.txt#L20-L35).
@@ -54,5 +54,6 @@ This report documents the C++ wrapper layer present in the current workspace tha
 ## Summary of “What You Did” in C++ Terms
 - You introduced a **thin C++ evaluation layer** (`AerodynamicCoefficientsEvaluator`) that reuses lifex’s `FluidDynamics` force computation and performs the aerodynamic projection and normalization in C++.
 - You created a **pybind11 export unit** that exposes both the results struct and the evaluator class to Python, preserving strong typing and minimizing Python-side math.
+- In commit `12ac68b` you **generalised the normalization**: `chord` was replaced by `reference_area` throughout the evaluator and binding, with a fallback to chord when the caller passes $S \le 0$. Simultaneously, the caller site in `fluid_dynamics_airfoil.cpp` was updated to pass the instantaneous velocity $V_\infty(t)$ from the BC time function instead of the fixed `prm_reference_velocity`, ensuring the dynamic pressure denominator always matches the actual simulation velocity.
 - The wrapper is **cleanly separated** from lifex core physics and uses a header-only evaluator, enabling easy reuse in other C++ or pybind modules.
 - The final missing step is **build integration** for the Python module; the wrapper code is present but is not currently built by the lifex CMake configuration shown in this workspace.

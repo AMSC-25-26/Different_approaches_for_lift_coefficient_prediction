@@ -29,7 +29,7 @@ The mesh is read from a Gmsh file and used without additional refinement:
 - Mesh type: File
 - Element type: Hex
 - Refinements: 0
-- File: `/workspace/cases/naca0012/mesh_new_finer.msh`
+- File: `/workspace/cases/naca0012/mesh_oldbutcorrect.msh` (52k nodes, $h_{\min} \approx 2\times10^{-3}$ m)
 
 See [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L28-L35). The scaling factor is 1, so the mesh is used in its native dimensions.
 
@@ -42,23 +42,23 @@ Boundary tags define the domain parts: wall, inlet, outlet, and farfield top/bot
 - Farfield top tag: 4
 - Farfield bottom tag: 5
 
-Freestream conditions are applied with a **time ramp** from 0 to full strength over 2 seconds [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L8-L18). Let $\alpha$ be the angle of attack (AoA), set to $0.0$ [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L19-L20). The freestream velocity vector is then:
+Freestream conditions are applied via a `UniformFreestream` space function (normalization: `UnitVelocity`) combined with a **time ramp** that drives the velocity from 0 to $U_\infty = 112$ m/s over a load time $T_{\text{ramp}}$. Let $\alpha$ be the angle of attack (AoA), set to $0.0$ for the reference case. The freestream velocity vector imposed on the inlet and farfield boundaries is:
 
 $$
-\mathbf{u}_\infty(t) = \gamma(t)\,U_\infty\,(\cos\alpha, \sin\alpha),
+\mathbf{u}_\infty(t) = g(t)\,(\cos\alpha,\,\sin\alpha),
 $$
 
-with ramp factor
+where $g(t)$ is the ramp time function:
 
 $$
-\gamma(t)=\begin{cases}
+g(t)=\begin{cases}
 0, & t\le 0,\\
-\dfrac{t}{2.0}, & 0<t<2.0,\\
-1, & t\ge 2.0.
+\dfrac{U_\infty\,t}{T_{\text{ramp}}}, & 0<t<T_{\text{ramp}},\\
+U_\infty, & t\ge T_{\text{ramp}}.
 \end{cases}
 $$
 
-This smooth start avoids impulsive transients and helps nonlinear convergence in early time steps.
+With `UnitVelocity` normalization the time function directly carries the physical velocity in m/s, so at $t \ge T_{\text{ramp}}$ the inlet velocity equals $U_\infty = 112$ m/s. The load time $T_{\text{ramp}}$ is chosen large enough to keep the CFL-driven nonlinear stiffness manageable during the acceleration phase; current runs test $T_{\text{ramp}} \in \{10, 20\}$ s. The final simulation time is set strictly greater than $T_{\text{ramp}}$ so that a post-ramp steady regime is always reached.
 
 ## Turbulence Modeling (VMS-LES)
 The selected turbulence model is **VMS-LES** [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L41-L43). In a variational multiscale (VMS) framework, the velocity field is decomposed into resolved and subgrid parts:
@@ -106,8 +106,8 @@ which penalizes negative normal velocity at outflow and prevents non-physical en
 ## Time Integration and Nonlinearity Treatment
 The solver uses a second-order **BDF2** scheme with implicit nonlinearity handling [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L45-L50).
 
-- Time step: $\Delta t = 5\times 10^{-4}$
-- Final time: $T = 4.0$
+- Time step: $\Delta t \in \{10^{-4},\, 2\times 10^{-4}\}$ (under tuning — see CFL discussion below)
+- Final time: $T > T_{\text{ramp}}$ (at least $T_{\text{ramp}} + 5$ s to ensure post-ramp regime)
 - BDF order: 2
 - Non-linearity treatment: Implicit
 
@@ -125,36 +125,41 @@ The configuration specifies a **nonlinear solve** (not linearized) [cases/naca00
 Inside each nonlinear iteration, the linear system is solved by **GMRES** with:
 
 - Maximum iterations: 100000
-- Tolerance: $5\times 10^{-4}$
-- Reduction: $1\times 10^{-4}$
-- GMRES basis size: 200
+- Tolerance: $10^{-3}$
+- Reduction: $10^{-3}$
+- GMRES basis size: 1000
 
 See [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L38-L44). The reduction criterion generally refers to relative residual reduction, while tolerance caps the absolute residual target.
 
 ## Aerodynamic Coefficient Evaluation
-Aerodynamic coefficient output is configured with:
-
-- Inlet velocity: 112.0
-- Obstacle characteristic surface area: 1.0
-- Output filename: `force_new_method.csv`
-
-See [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L23-L26). The resulting forces are typically nondimensionalized using:
+Aerodynamic forces are computed via a residual-based approach integrated over the airfoil wall (tag 3), then projected onto the wind-frame axes to obtain lift $L$ and drag $D$. The non-dimensional coefficients are:
 
 $$
-C_D = \frac{D}{\tfrac{1}{2}\rho U_\infty^2 S}, \quad C_L = \frac{L}{\tfrac{1}{2}\rho U_\infty^2 S},
+C_L = \frac{L}{\tfrac{1}{2}\rho\,V_\infty(t)^2\,S}, \qquad C_D = \frac{D}{\tfrac{1}{2}\rho\,V_\infty(t)^2\,S},
 $$
 
-where $S$ is the characteristic surface area (here set to 1.0).
+where:
+
+- $\rho = 0.74$ kg/m³ (ISA density at ~4000 m altitude),
+- $S = 1.0$ m² is the reference surface area (`Obstacle characteristic surface area`; if set to zero the chord length is used as fallback),
+- $V_\infty(t)$ is the **instantaneous freestream velocity** read dynamically from the BC time function $g(t)$.
+
+The key design choice is that $V_\infty(t) = g(t)$, i.e. the same physical velocity that the simulation is actually imposing at the inlet. This ensures correct normalization at every instant. In particular:
+
+- **During the ramp** ($t < T_{\text{ramp}}$): $V_\infty(t) < U_\infty$, so the denominator is small and $C_L, C_D$ are not physically meaningful — they reflect transient startup forces, not aerodynamic performance.
+- **After the ramp** ($t \ge T_{\text{ramp}}$): $V_\infty = U_\infty = 112$ m/s, giving the correct dynamic pressure $q_\infty = \tfrac{1}{2}\times 0.74 \times 112^2 \approx 4641$ Pa and physically meaningful coefficients. Expected values for NACA0012 at $\mathrm{Re} \approx 5.1\times10^6$, $\alpha = 0°$: $C_D \approx 0.006$–$0.008$, $C_L \approx 0$.
+
+Results are written to `force_new_method.csv` every 10 time steps.
 
 ## Output and Sampling
 The solver writes output every 10 time steps [cases/naca0012/config_new_method.json](cases/naca0012/config_new_method.json#L52-L54). This defines the temporal resolution of saved fields and diagnostics.
 
 ## End-to-End Mathematical Workflow
-1) **Initialize** the flow at rest and ramp the freestream to full speed over the first 2 seconds.
+1) **Initialize** the flow at rest and ramp the freestream from 0 to $U_\infty = 112$ m/s over $T_{\text{ramp}}$ seconds.
 2) **At each time step**, apply BDF2 to the time derivative and assemble the stabilized, VMS-LES-augmented variational form.
 3) **Solve the nonlinear system** implicitly at $t^{n+1}$, using a nonlinear iteration and GMRES for the linearized subproblems.
 4) **Apply backflow stabilization** on the outlet to prevent non-physical energy influx.
 5) **Compute aerodynamic forces and coefficients** using the configured reference values.
-6) **Write outputs** every 10 steps until $t = 4.0$.
+6) **Write outputs** every 10 steps until $t = T_{\text{final}} > T_{\text{ramp}}$; only post-ramp values of $C_L, C_D$ are physically meaningful.
 
 This pipeline combines high-Reynolds turbulence modeling (VMS-LES), robust stabilization (SUPG-PSPG), and implicit time integration (BDF2) to produce stable and accurate NACA0012 flow predictions in the configured regime.
