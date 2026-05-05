@@ -21,11 +21,10 @@ Y_BOTTOM = -20.0
 Y_TOP    = 20.0
 
 # Mesh sizes
-LC_TE   = 0.002
-LC_LE   = 0.003
-LC_WALL = 0.005
-LC_WAKE = 0.03
-LC_FAR  = 1.0
+LC_TE   = 0.001
+LC_LE   = 0.001
+LC_WALL = 0.0035
+LC_FAR  = 0.78
 
 OUTPUT = Path(__file__).parent / "geometry.geo"
 
@@ -77,7 +76,6 @@ with open(OUTPUT, "w") as f:
     f.write(f"lc_TE   = {LC_TE};\n")
     f.write(f"lc_LE   = {LC_LE};\n")
     f.write(f"lc_wall = {LC_WALL};\n")
-    f.write(f"lc_wake = {LC_WAKE};\n")
     f.write(f"lc_far  = {LC_FAR};\n\n")
 
     # Airfoil points
@@ -120,33 +118,20 @@ with open(OUTPUT, "w") as f:
     f.write("Curve Loop(2) = {1};             // airfoil (hole)\n")
     f.write("Plane Surface(1) = {1, 2};\n\n")
 
-    # Wake refinement box
-    f.write("// Wake refinement\n")
-    f.write("Field[1] = Box;\n")
-    f.write("Field[1].VIn  = lc_wake;\n")
-    f.write("Field[1].VOut = lc_far;\n")
-    f.write(f"Field[1].XMin = {LE_X + CHORD + 0.1};\n")
-    f.write(f"Field[1].XMax = {LE_X + CHORD + 10};\n")
-    f.write(f"Field[1].YMin = -1.0;\n")
-    f.write(f"Field[1].YMax = 1.0;\n")
-    f.write("Field[1].Thickness = 2.0;\n\n")
-
-    # Near-wall refinement (distance field)
+    # Near-wall refinement (distance field only, no wake box)
     f.write("// Distance-based refinement around airfoil\n")
-    f.write("Field[2] = Distance;\n")
-    f.write("Field[2].CurvesList = {1};\n")
-    f.write("Field[2].NumPointsPerCurve = 200;\n\n")
+    f.write("Field[1] = Distance;\n")
+    f.write("Field[1].CurvesList = {1};\n")
+    f.write("Field[1].NumPointsPerCurve = 200;\n\n")
 
-    f.write("Field[3] = Threshold;\n")
-    f.write("Field[3].InField = 2;\n")
-    f.write("Field[3].SizeMin = lc_wall;\n")
-    f.write("Field[3].SizeMax = lc_far;\n")
-    f.write("Field[3].DistMin = 0.01;\n")
-    f.write("Field[3].DistMax = 2.0;\n\n")
+    f.write("Field[2] = Threshold;\n")
+    f.write("Field[2].InField = 1;\n")
+    f.write("Field[2].SizeMin = lc_wall;\n")
+    f.write("Field[2].SizeMax = lc_far;\n")
+    f.write("Field[2].DistMin = 0.01;\n")
+    f.write("Field[2].DistMax = 4.0;\n\n")
 
-    f.write("Field[4] = Min;\n")
-    f.write("Field[4].FieldsList = {1, 3};\n")
-    f.write("Background Field = 4;\n\n")
+    f.write("Background Field = 2;\n\n")
 
     # Physical groups (matching lifex defaults)
     f.write("// Physical groups\n")
