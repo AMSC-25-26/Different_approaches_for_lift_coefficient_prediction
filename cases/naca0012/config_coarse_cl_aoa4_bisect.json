@@ -61,7 +61,8 @@
             "Time step": "1e-3",
             "BDF order": "2",
             "Non-linearity treatment": "Implicit",
-            "Bisection max depth": "4"
+            "Bisection max depth": "4",
+            "Bisection dt ramp steps": "5"
         },
         "Output": {
             "Save output every n timesteps": "100"
