@@ -22,6 +22,7 @@ class CNNModel {
     void add_conv_layer(std::shared_ptr<Layer> layer);
     void add_dense_layer(std::shared_ptr<Layer> layer);
     void set_concatenate_layer(std::shared_ptr<Layer> layer);
+    void clear_concatenate_layer();
 
     std::shared_ptr<Tensor> forward(std::shared_ptr<Tensor> sdf_input,
                                     std::shared_ptr<Tensor> scalar_input);
@@ -38,6 +39,7 @@ class CNNModel {
                                     std::shared_ptr<Tensor> scalar_input);
 
     void export_weights(const std::string& filepath) const;
+    void import_weights(const std::string& filepath);
 };
 
 #endif // CNNMODEL_HPP

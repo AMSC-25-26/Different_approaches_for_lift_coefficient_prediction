@@ -4,6 +4,7 @@
 #include "DenseLayer.hpp"
 #include "Loss.hpp"
 #include <fstream>
+#include <algorithm>
 #include <limits>
 #include <mpi.h>
 #include <stdexcept>
@@ -45,6 +46,73 @@ void write_layer_params(std::ofstream& out, const std::shared_ptr<Layer>& layer)
 
     write_tensor_data(out, weights);
     write_tensor_data(out, biases);
+}
+
+struct TensorPayload {
+    bool present = false; // whenever the layer actually saves weights/biases
+    std::vector<size_t> shape;
+    std::vector<float> data;
+};
+
+void read_exact(std::ifstream& in, void* dest, size_t bytes) {
+    in.read(reinterpret_cast<char*>(dest), static_cast<std::streamsize>(bytes));
+    if (!in) {
+        throw std::runtime_error("Failed to read from weights file.");
+    }
+}
+
+TensorPayload read_tensor_payload(std::ifstream& in) {
+    bool has_tensor = false;
+    read_exact(in, &has_tensor, sizeof(has_tensor));
+    if (!has_tensor) {
+        return {};
+    }
+
+    size_t rank = 0;
+    read_exact(in, &rank, sizeof(rank));
+
+    std::vector<size_t> shape(rank);
+    if (rank > 0) {
+        read_exact(in, shape.data(), sizeof(size_t) * rank);
+    }
+
+    size_t count = 0;
+    read_exact(in, &count, sizeof(count));
+
+    const size_t expected = Tensor::calculate_size(shape);
+    if (expected != count) {
+        throw std::runtime_error("Tensor element count mismatch while importing weights.");
+    }
+
+    std::vector<float> data(count);
+    if (count > 0) {
+        read_exact(in, data.data(), sizeof(float) * count);
+    }
+
+    TensorPayload payload;
+    payload.present = true;
+    payload.shape = std::move(shape);
+    payload.data = std::move(data);
+    return payload;
+}
+
+void assign_tensor_data(const TensorPayload& payload,
+                        const std::shared_ptr<Tensor>& tensor) {
+    if (!payload.present) {
+        throw std::runtime_error("Missing tensor in weights file.");
+    }
+    if (!tensor) {
+        throw std::runtime_error("Target tensor is null.");
+    }
+    if (tensor->get_shape() != payload.shape) {
+        throw std::runtime_error("Shape mismatch while importing weights.");
+    }
+    if (tensor->size() != payload.data.size()) {
+        throw std::runtime_error("Element count mismatch while importing weights.");
+    }
+
+    std::copy(payload.data.begin(), payload.data.end(), tensor->get_data());
+    tensor->zero_grad();
 }
 
 // this is need to advise that the process is starting
@@ -119,13 +187,14 @@ void CNNModel::set_concatenate_layer(std::shared_ptr<Layer> layer) {
     concatenate_layer = layer;
 }
 
+void CNNModel::clear_concatenate_layer() {
+    concatenate_layer.reset();
+}
+
 std::shared_ptr<Tensor> CNNModel::forward(std::shared_ptr<Tensor> sdf_input,
                                           std::shared_ptr<Tensor> scalar_input) {
-    if (!sdf_input || !scalar_input) {
-        throw std::invalid_argument("CNNModel forward received null inputs.");
-    }
-    if (!concatenate_layer) {
-        throw std::invalid_argument("CNNModel concatenate layer is null.");
+    if (!sdf_input) {
+        throw std::invalid_argument("CNNModel forward received null input.");
     }
 
     auto x = sdf_input;
@@ -133,7 +202,12 @@ std::shared_ptr<Tensor> CNNModel::forward(std::shared_ptr<Tensor> sdf_input,
         x = layer->forward({x});
     }
 
-    x = concatenate_layer->forward({x, scalar_input});
+    if (concatenate_layer) {
+        if (!scalar_input) {
+            throw std::invalid_argument("CNNModel forward received null scalar_input.");
+        }
+        x = concatenate_layer->forward({x, scalar_input});
+    }
 
     for (const auto& layer : dense_blocks) {
         x = layer->forward({x});
@@ -146,21 +220,19 @@ void CNNModel::backward(std::shared_ptr<Tensor> loss_grad) {
     if (!loss_grad) {
         throw std::invalid_argument("CNNModel backward received null loss_grad.");
     }
-    if (!concatenate_layer) {
-        throw std::invalid_argument("CNNModel concatenate layer is null.");
-    }
 
     auto grad = loss_grad;
     for (auto it = dense_blocks.rbegin(); it != dense_blocks.rend(); ++it) {
         grad = (*it)->backward(grad)[0];
     }
 
-    const auto split_grads = concatenate_layer->backward(grad);
-    if (split_grads.empty()) {
-        throw std::runtime_error("CNNModel concatenate backward returned empty gradients.");
+    if (concatenate_layer) {
+        const auto split_grads = concatenate_layer->backward(grad);
+        if (split_grads.empty()) {
+            throw std::runtime_error("CNNModel concatenate backward returned empty gradients.");
+        }
+        grad = split_grads[0];
     }
-
-    grad = split_grads[0];
     for (auto it = conv_blocks.rbegin(); it != conv_blocks.rend(); ++it) {
         grad = (*it)->backward(grad)[0];
     }
@@ -317,19 +389,73 @@ void CNNModel::export_weights(const std::string& filepath) const {
         throw std::runtime_error("Failed to open export file: " + filepath);
     }
 
-    const size_t total_layers = conv_blocks.size() + 1 + dense_blocks.size();
+    const size_t total_layers = conv_blocks.size() + (concatenate_layer ? 1 : 0) + dense_blocks.size();
     out.write(reinterpret_cast<const char*>(&total_layers), sizeof(total_layers));
 
     for (const auto& layer : conv_blocks) {
         write_layer_params(out, layer);
     }
 
-    if (!concatenate_layer) {
-        throw std::runtime_error("Cannot export: concatenate layer is null.");
+    if (concatenate_layer) {
+        write_layer_params(out, concatenate_layer);
     }
-    write_layer_params(out, concatenate_layer);
 
     for (const auto& layer : dense_blocks) {
         write_layer_params(out, layer);
+    }
+}
+
+void CNNModel::import_weights(const std::string& filepath) {
+    std::ifstream in(filepath, std::ios::binary);
+    if (!in.is_open()) {
+        throw std::runtime_error("Failed to open weights file: " + filepath);
+    }
+
+    // read the total number of layers (conv + concatenate + dense)
+    size_t total_layers = 0;
+    read_exact(in, &total_layers, sizeof(total_layers));
+
+    std::vector<std::shared_ptr<Layer>> ordered_layers;
+    ordered_layers.reserve(conv_blocks.size() + (concatenate_layer ? 1 : 0) + dense_blocks.size());
+    for (const auto& layer : conv_blocks) {
+        ordered_layers.push_back(layer);
+    }
+    if (concatenate_layer) {
+        ordered_layers.push_back(concatenate_layer);
+    }
+    for (const auto& layer : dense_blocks) {
+        ordered_layers.push_back(layer);
+    }
+
+    if (total_layers != ordered_layers.size()) {
+        throw std::runtime_error("Layer count mismatch while importing weights.");
+    }
+
+    for (const auto& layer : ordered_layers) {
+        // read the layer name length and name
+        size_t name_len = 0;
+        read_exact(in, &name_len, sizeof(name_len));
+
+        std::string layer_name(name_len, '\0');
+        if (name_len > 0) {
+            // read the layer name string
+            read_exact(in, &layer_name[0], name_len);
+        }
+
+        const std::string expected_name = layer->get_layer_name();
+        if (layer_name != expected_name) {
+            throw std::runtime_error("Layer name mismatch: expected " + expected_name + ", got " + layer_name);
+        }
+
+        TensorPayload weights_payload = read_tensor_payload(in);
+        TensorPayload biases_payload = read_tensor_payload(in);
+
+        if (auto conv = std::dynamic_pointer_cast<Conv2DLayer>(layer)) {
+            assign_tensor_data(weights_payload, conv->get_weights_tensor());
+            assign_tensor_data(biases_payload, conv->get_biases_tensor());
+        } else if (auto dense = std::dynamic_pointer_cast<DenseLayer>(layer)) {
+            assign_tensor_data(weights_payload, dense->get_weights_tensor());
+            assign_tensor_data(biases_payload, dense->get_biases_tensor());
+        }
     }
 }
