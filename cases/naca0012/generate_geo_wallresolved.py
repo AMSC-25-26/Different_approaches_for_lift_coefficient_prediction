@@ -77,7 +77,8 @@ DY_WALL = TARGET_YP * mu / (u_tau * rho)
 LC_SURFACE = 0.005                # tangential spacing on airfoil
 LC_TE   = 0.001                   # trailing edge (finer)
 LC_LE   = 0.001                   # leading edge (finer)
-LC_WAKE = 0.03                    # wake region
+LC_WAKE = 0.15                    # wake region — relaxed (no strong turbulence expected)
+LC_MID  = 0.08                    # intermediate region (between profile and far-field)
 LC_FAR  = 1.0                     # far field
 
 OUTPUT = Path(__file__).parent / "geometry_wallresolved.geo"
@@ -136,6 +137,7 @@ with open(OUTPUT, "w") as f:
     f.write(f"lc_LE   = {LC_LE};\n")
     f.write(f"lc_surf = {LC_SURFACE};\n")
     f.write(f"lc_wake = {LC_WAKE};\n")
+    f.write(f"lc_mid  = {LC_MID};\n")
     f.write(f"lc_far  = {LC_FAR};\n\n")
 
     # TE point
@@ -207,7 +209,7 @@ with open(OUTPUT, "w") as f:
     f.write("Plane Surface(1) = {1, 2};\n\n")
 
     # ---------------------------------------------------------------
-    # Distance + Threshold for wall resolution
+    # Distance + Threshold for wall resolution + graduated transition
     # ---------------------------------------------------------------
     f.write("// ========================================\n")
     f.write("// Near-wall refinement for BL resolution\n")
@@ -216,28 +218,40 @@ with open(OUTPUT, "w") as f:
     f.write("Field[1].CurvesList = {1, 2};\n")
     f.write("Field[1].Sampling = 500;\n\n")
 
-    f.write("// Wall-normal refinement: smooth transition\n")
+    f.write("// Wall-normal refinement: SMOOTH graduated transition\n")
+    f.write("// Increased DistMax for gentler size progression\n")
     f.write("Field[2] = Threshold;\n")
     f.write("Field[2].InField = 1;\n")
     f.write(f"Field[2].SizeMin = {DY_WALL};     // first cell ≈ y+={TARGET_YP}\n")
     f.write("Field[2].SizeMax = lc_far;\n")
     f.write(f"Field[2].DistMin = {DY_WALL};     // refinement starts at wall\n")
-    f.write("Field[2].DistMax = 1.0;            // transition zone to far field\n\n")
+    f.write("Field[2].DistMax = 3.0;            // INCREASED from 1.0: gentler transition\n\n")
 
-    # Wake refinement
-    f.write("// Wake refinement box\n")
+    # Intermediate refinement region (around airfoil, before far-field)
+    f.write("// Intermediate refinement: smooth transition to far-field\n")
     f.write("Field[3] = Box;\n")
-    f.write("Field[3].VIn  = lc_wake;\n")
+    f.write("Field[3].VIn  = lc_mid;            // intermediate size\n")
     f.write("Field[3].VOut = lc_far;\n")
-    f.write(f"Field[3].XMin = {LE_X + CHORD + 0.1};\n")
-    f.write(f"Field[3].XMax = {LE_X + CHORD + 10};\n")
-    f.write(f"Field[3].YMin = -1.0;\n")
-    f.write(f"Field[3].YMax = 1.0;\n")
-    f.write("Field[3].Thickness = 2.0;\n\n")
+    f.write(f"Field[3].XMin = {LE_X - 2.0};\n")
+    f.write(f"Field[3].XMax = {LE_X + CHORD + 5.0};  // REDUCED from +10: smaller wake zone\n")
+    f.write(f"Field[3].YMin = -3.0;\n")
+    f.write(f"Field[3].YMax = 3.0;\n")
+    f.write("Field[3].Thickness = 3.0;             // INCREASED thickness: smoother gradient\n\n")
 
-    f.write("Field[4] = Min;\n")
-    f.write("Field[4].FieldsList = {2, 3};\n")
-    f.write("Background Field = 4;\n\n")
+    # Minimal wake refinement (no aggressive refinement, just structural)
+    f.write("// Far-wake region — minimal refinement (no turbulence development expected)\n")
+    f.write("Field[4] = Box;\n")
+    f.write("Field[4].VIn  = lc_wake;           // relaxed wake sizing\n")
+    f.write("Field[4].VOut = lc_far;\n")
+    f.write(f"Field[4].XMin = {LE_X + CHORD + 4.5};\n")
+    f.write(f"Field[4].XMax = {LE_X + CHORD + 15};\n")
+    f.write(f"Field[4].YMin = -0.8;\n")
+    f.write(f"Field[4].YMax = 0.8;                // NARROWER wake strip\n")
+    f.write("Field[4].Thickness = 1.0;\n\n")
+
+    f.write("Field[5] = Min;\n")
+    f.write("Field[5].FieldsList = {2, 3, 4};   // combine all refinement zones\n")
+    f.write("Background Field = 5;\n\n")
 
     # Physical groups
     f.write("// Physical groups\n")

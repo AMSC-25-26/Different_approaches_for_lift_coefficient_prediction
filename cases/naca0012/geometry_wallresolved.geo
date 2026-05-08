@@ -6,7 +6,8 @@
 lc_TE   = 0.001;
 lc_LE   = 0.001;
 lc_surf = 0.005;
-lc_wake = 0.03;
+lc_wake = 0.15;
+lc_mid  = 0.08;
 lc_far  = 1.0;
 
 // Trailing edge
@@ -446,27 +447,38 @@ Field[1] = Distance;
 Field[1].CurvesList = {1, 2};
 Field[1].Sampling = 500;
 
-// Wall-normal refinement: smooth transition
+// Wall-normal refinement: SMOOTH graduated transition
+// Increased DistMax for gentler size progression
 Field[2] = Threshold;
 Field[2].InField = 1;
 Field[2].SizeMin = 0.00016139162734604137;     // first cell ≈ y+=30
 Field[2].SizeMax = lc_far;
 Field[2].DistMin = 0.00016139162734604137;     // refinement starts at wall
-Field[2].DistMax = 1.0;            // transition zone to far field
+Field[2].DistMax = 3.0;            // INCREASED from 1.0: gentler transition
 
-// Wake refinement box
+// Intermediate refinement: smooth transition to far-field
 Field[3] = Box;
-Field[3].VIn  = lc_wake;
+Field[3].VIn  = lc_mid;            // intermediate size
 Field[3].VOut = lc_far;
-Field[3].XMin = 1.1;
-Field[3].XMax = 11.0;
-Field[3].YMin = -1.0;
-Field[3].YMax = 1.0;
-Field[3].Thickness = 2.0;
+Field[3].XMin = -2.0;
+Field[3].XMax = 6.0;  // REDUCED from +10: smaller wake zone
+Field[3].YMin = -3.0;
+Field[3].YMax = 3.0;
+Field[3].Thickness = 3.0;             // INCREASED thickness: smoother gradient
 
-Field[4] = Min;
-Field[4].FieldsList = {2, 3};
-Background Field = 4;
+// Far-wake region — minimal refinement (no turbulence development expected)
+Field[4] = Box;
+Field[4].VIn  = lc_wake;           // relaxed wake sizing
+Field[4].VOut = lc_far;
+Field[4].XMin = 5.5;
+Field[4].XMax = 16.0;
+Field[4].YMin = -0.8;
+Field[4].YMax = 0.8;                // NARROWER wake strip
+Field[4].Thickness = 1.0;
+
+Field[5] = Min;
+Field[5].FieldsList = {2, 3, 4};   // combine all refinement zones
+Background Field = 5;
 
 // Physical groups
 Physical Curve("inlet", 1)         = {6};

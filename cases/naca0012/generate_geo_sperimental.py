@@ -27,11 +27,11 @@ NACA        = "0012"
 CHORD       = 1.0
 LE_X, LE_Y  = 0.0, 0.0
 
-N_TAN       = 120          # nodi tangenziali per metà profilo
+N_TAN       = 60          # nodi tangenziali per metà profilo
 BUMP_TAN    = 0.08         # clustering LE/TE
 
-N_NORMAL    = 100          # nodi radiali
-PROGRESSION = 1.13         # crescita geometrica radiale
+N_NORMAL    = 35          # nodi radiali
+PROGRESSION = 1.19         # crescita geometrica radiale
 
 R_FAR       = 20.0
 CENTER_X    = 0.5 * CHORD

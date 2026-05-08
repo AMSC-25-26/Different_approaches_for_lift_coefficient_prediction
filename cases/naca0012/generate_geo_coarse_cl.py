@@ -4,11 +4,12 @@ Coarse mesh of mesh_oldbutcorrect tuned for Cl-only extraction.
 Rationale: Cl comes from pressure integration over the airfoil surface.
 It is far less sensitive to near-wall resolution than Cd (skin friction).
 We can therefore:
-  - coarsen LC_WALL x3  (0.0035 -> 0.010)
-  - coarsen LE/TE  x4   (0.001  -> 0.004)
-  - coarsen farfield x3 (0.78   -> 2.5)
-  - shrink transition zone (DistMax 4.0 -> 1.5)
-  - reduce airfoil panels (100 -> 60)
+    - coarsen LC_WALL x3  (0.0035 -> 0.010)
+    - coarsen LE/TE  x4   (0.001  -> 0.004)
+    - coarsen farfield x3 (0.78   -> 2.5)
+    - shrink transition zone (DistMax 4.0 -> 1.5)
+    - reduce airfoil panels (100 -> 60)
+The wake is intentionally not treated with a special local refinement box.
 Expected: ~10 000-15 000 nodes vs 52 000 in mesh_oldbutcorrect.
 
 Output: geometry_coarse_cl.geo  ->  mesh_coarse_cl.msh
@@ -98,7 +99,7 @@ with open(OUTPUT, "w") as f:
 
     f.write("Field[1] = Distance;\n")
     f.write("Field[1].CurvesList = {1};\n")
-    f.write("Field[1].NumPointsPerCurve = 100;\n\n")
+    f.write("Field[1].Sampling = 100;\n\n")
 
     f.write("Field[2] = Threshold;\n")
     f.write("Field[2].InField = 1;\n")
