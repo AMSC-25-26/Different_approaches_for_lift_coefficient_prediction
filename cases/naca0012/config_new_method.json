@@ -1,20 +1,20 @@
 {
     "Example fluid dynamics airfoil": {
         "Boundary conditions": {
-            "Airfoil wall tag": "3",
-            "Inlet tag": "1",
-            "Outlet tag": "2",
-            "Farfield top tag": "4",
-            "Farfield bottom tag": "5",
+            "Airfoil wall tag": "2",
+            "Inlet tag": "3",
+            "Outlet tag": "4",
+            "Farfield top tag": "3",
+            "Farfield bottom tag": "3",
             "Obstacle characteristic length": "1.0",
             "Freestream": {
                 "Time evolution": "Ramp",
                 "Space distribution": "Freestream",
                 "Ramp": {
                     "Initial value": "0.0",
-                    "Final value": "112.0",
+                    "Final value": "51.48",
                     "Start time": "0.0",
-                    "Load time": "10.0"
+                    "Load time": "30.0"
                 },
                 "Freestream": {
                     "Angle of attack": "4.0"
@@ -22,7 +22,7 @@
             }
         },
         "Aerodynamics coefficients": {
-            "Inlet velocity": "112.0",
+            "Inlet velocity": "51.48",
             "Obstacle characteristic surface area": "1.0",
             "Output filename": "force_new_method.csv"
         }
@@ -33,7 +33,7 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/workspace/cases/naca0012/mesh_omesh.msh",
+                "Filename": "/workspace/cases/naca0012/n0012_113-33.msh",
                 "Scaling factor": "1"
             }
         },
@@ -41,25 +41,25 @@
             "Linearized": "false"
         },
         "Linear solver": {
-            "Maximum number of iterations": "500",
+            "Maximum number of iterations": "200000",
             "Tolerance": "1e-3",
             "Reduction": "1e-3",
             "GMRES": {
-                "Maximum basis size": "100"
+                "Maximum basis size": "500"
             }
         },
         "Physical constants and models": {
-            "Density": "0.74",
-            "Viscosity": "1.62e-5"
+            "Density": "1.0",
+            "Viscosity": "8.58e-6"
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
             "Turbulence model": "VMS-LES"
         },
         "Time solver": {
-            "Final time": "16.0",
-            "Time step": "1e-3",
-            "BDF order": "2",
+            "Final time": "35.0",
+            "Time step": "1e-5",
+            "BDF order": "1",
             "Non-linearity treatment": "Implicit",
             "Bisection max depth": "4",
             "Bisection dt ramp steps": "5"
@@ -69,8 +69,8 @@
         },
         "Backflow stabilization": {
             "Type": "Inertial",
-            "Beta": 0.5,
-            "Tags of backflow stabilized Neumann boundaries": "2"
+            "Beta": 1.0,
+            "Tags of backflow stabilized Neumann boundaries": "4"
         },
         "Preconditioner": {
             "Preconditioner": "SIMPLE",

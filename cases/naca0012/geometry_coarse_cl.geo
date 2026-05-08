@@ -147,7 +147,7 @@ Plane Surface(1) = {1, 2};
 
 Field[1] = Distance;
 Field[1].CurvesList = {1};
-Field[1].NumPointsPerCurve = 100;
+Field[1].Sampling = 100;
 
 Field[2] = Threshold;
 Field[2].InField = 1;
