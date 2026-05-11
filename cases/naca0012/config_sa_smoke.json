@@ -1,0 +1,93 @@
+{
+    "Example fluid dynamics airfoil": {
+        "Boundary conditions": {
+            "Airfoil wall tag": "3",
+            "Inlet tag": "1",
+            "Outlet tag": "2",
+            "Farfield top tag": "4",
+            "Farfield bottom tag": "5",
+            "Obstacle characteristic length": "1.0",
+            "Freestream": {
+                "Time evolution": "Ramp",
+                "Space distribution": "Freestream",
+                "Ramp": {
+                    "Initial value": "0.0",
+                    "Final value": "1.00",
+                    "Start time": "0.0",
+                    "Load time": "1.0"
+                },
+                "Freestream": {
+                    "Angle of attack": "0.0"
+                }
+            }
+        },
+        "Aerodynamics coefficients": {
+            "Inlet velocity": "1.00",
+            "Obstacle characteristic surface area": "1.0",
+            "Output filename": "force_sa_smoke.csv"
+        }
+    },
+    "Fluid dynamics": {
+        "Mesh and space discretization": {
+            "Mesh type": "File",
+            "Element type": "Hex",
+            "Number of refinements": "0",
+            "File": {
+                "Filename": "/workspace/cases/naca0012/naca0012v3.msh",
+                "Scaling factor": "1"
+            }
+        },
+        "Non-linear solver": {
+            "Linearized": "false"
+        },
+        "Linear solver": {
+            "Maximum number of iterations": "50",
+            "Tolerance": "1e-3",
+            "Reduction": "1e-3",
+            "GMRES": {
+                "Maximum basis size": "300"
+            }
+        },
+        "Physical constants and models": {
+            "Density": "1.0",
+            "Viscosity": "1.00e-3"
+        },
+        "Stabilization and turbulence models": {
+            "Stabilization method": "SUPG-PSPG",
+            "Turbulence model": "None"
+        },
+        "Spalart-Allmaras": {
+            "Freestream nu tilde": "3.0e-3",
+            "Wall boundary tag": "3",
+            "Inlet boundary tags": "1, 4, 5"
+        },
+        "Time solver": {
+            "Final time": "0.05",
+            "Time step": "5e-3",
+            "BDF order": "1",
+            "Non-linearity treatment": "Implicit",
+            "Bisection max depth": "0",
+            "Bisection dt ramp steps": "0"
+        },
+        "Output": {
+            "Save output every n timesteps": "5"
+        },
+        "Backflow stabilization": {
+            "Type": "Inertial",
+            "Beta": 1.0,
+            "Tags of backflow stabilized Neumann boundaries": "2"
+        },
+        "Preconditioner": {
+            "Preconditioner": "SIMPLE",
+            "Inverse of F": {
+                "Preconditioner type": "AdditiveSchwarz",
+                "AdditiveSchwarz parameters": {
+                    "Inner solver": "ILUT"
+                }
+            },
+            "Inverse of Schur complement (SIMPLE and SCR only)": {
+                "Preconditioner type": "AMG"
+            }
+        }
+    }
+}

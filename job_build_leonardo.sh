@@ -1,9 +1,9 @@
 #!/bin/bash
 #SBATCH -A EUHPC_D35_025
 #SBATCH -p dcgp_usr_prod
-#SBATCH --time=00:30:00
+#SBATCH --time=00:24:00
 #SBATCH -N 1
-#SBATCH --ntasks-per-node=112
+#SBATCH --ntasks-per-node=118
 #SBATCH --job-name=lifex_build
 #SBATCH -o build_%j.log
 #SBATCH -e build_%j.log
@@ -32,5 +32,5 @@ singularity exec --cleanenv \
 
     cmake --build /work/${BUILD_SUBDIR} \
       --target example_fluid_dynamics_airfoil \
-      -j 112
+      -j 118
   "
