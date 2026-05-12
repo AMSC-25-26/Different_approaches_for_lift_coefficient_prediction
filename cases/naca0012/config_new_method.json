@@ -12,19 +12,19 @@
                 "Space distribution": "Freestream",
                 "Ramp": {
                     "Initial value": "0.0",
-                    "Final value": "1.00",
+                    "Final value": "1.0",
                     "Start time": "0.0",
-                    "Load time": "2.0"
+                    "Load time": "5.0"
                 },
                 "Freestream": {
-                    "Angle of attack": "0.0"
+                    "Angle of attack": "4.0"
                 }
             }
         },
         "Aerodynamics coefficients": {
-            "Inlet velocity": "1.00",
+            "Inlet velocity": "1.0",
             "Obstacle characteristic surface area": "1.0",
-            "Output filename": "force_new_method.csv"
+            "Output filename": "force_vmsles.csv"
         }
     },
     "Fluid dynamics": {
@@ -33,7 +33,7 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/workspace/cases/naca0012/naca0012v3.msh",
+                "Filename": "/work/cases/naca0012/naca0012_yp50.msh",
                 "Scaling factor": "1"
             }
         },
@@ -45,45 +45,44 @@
             "Tolerance": "1e-3",
             "Reduction": "1e-3",
             "GMRES": {
-                "Maximum basis size": "300"
+                "Maximum basis size": "500"
             }
         },
         "Physical constants and models": {
             "Density": "1.0",
-            "Viscosity": "1.00e-3"
+            "Viscosity": "1.667e-7"
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
             "Turbulence model": "None"
         },
         "Spalart-Allmaras": {
-            "Freestream nu tilde": "4.29e-5",
-            "Wall boundary tag": "3",
-            "Inlet boundary tags": "1, 4, 5"
+            "Freestream nu tilde": "5.0e-7",
+            "Wall boundary tag": "2",
+            "Inlet boundary tags": "3",
+            "Use wall functions": "true",
+            "Y plus switch": "11.06"
         },
         "Time solver": {
-            "Final time": "5.0",
-            "Time step": "5e-3",
+            "Final time": "500.0",
+            "Time step": "0.01",
             "BDF order": "1",
             "Non-linearity treatment": "Implicit",
-            "Bisection max depth": "0",
-            "Bisection dt ramp steps": "0"
+            "Bisection max depth": "5",
+            "Bisection dt ramp steps": "5"
         },
         "Output": {
-            "Save output every n timesteps": "20"
+            "Save output every n timesteps": "1000"
         },
         "Backflow stabilization": {
             "Type": "Inertial",
             "Beta": 1.0,
-            "Tags of backflow stabilized Neumann boundaries": "2"
+            "Tags of backflow stabilized Neumann boundaries": "4"
         },
         "Preconditioner": {
             "Preconditioner": "SIMPLE",
             "Inverse of F": {
-                "Preconditioner type": "AdditiveSchwarz",
-                "AdditiveSchwarz parameters": {
-                    "Inner solver": "ILUT"
-                }
+                "Preconditioner type": "AMG"
             },
             "Inverse of Schur complement (SIMPLE and SCR only)": {
                 "Preconditioner type": "AMG"
