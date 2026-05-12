@@ -3,7 +3,7 @@
 #SBATCH -p dcgp_usr_prod
 #SBATCH --time=24:00:00
 #SBATCH -N 1
-#SBATCH --ntasks-per-node=118
+#SBATCH --ntasks-per-node=112
 #SBATCH --job-name=lifex_sa_re6e6
 #SBATCH -o output/run_sa_re6e6_%j/solver.log
 #SBATCH -e output/run_sa_re6e6_%j/solver.log
@@ -28,5 +28,5 @@ singularity exec --cleanenv \
     export LD_LIBRARY_PATH=/work/external/lifex-public/build_2d/lib:\$LD_LIBRARY_PATH
 
     cd /work/output/run_sa_re6e6_${SLURM_JOB_ID}
-    mpirun -n 118 ${EXEC} ${CONFIG}
+    mpirun -n 112 ${EXEC} ${CONFIG}
   "

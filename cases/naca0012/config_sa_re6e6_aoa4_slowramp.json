@@ -14,7 +14,7 @@
                     "Initial value": "0.0",
                     "Final value": "1.00",
                     "Start time": "0.0",
-                    "Load time": "5.0"
+                    "Load time": "20.0"
                 },
                 "Freestream": {
                     "Angle of attack": "4.0"
@@ -24,7 +24,7 @@
         "Aerodynamics coefficients": {
             "Inlet velocity": "1.00",
             "Obstacle characteristic surface area": "1.0",
-            "Output filename": "force_sa_re6e6_aoa4.csv"
+            "Output filename": "force_sa_re6e6_aoa4_slowramp.csv"
         }
     },
     "Fluid dynamics": {
@@ -33,7 +33,7 @@
             "Element type": "Hex",
             "Number of refinements": "0",
             "File": {
-                "Filename": "/workspace/cases/naca0012/naca0012v3.msh",
+                "Filename": "/work/cases/naca0012/mesh_finer.msh",
                 "Scaling factor": "1"
             }
         },
@@ -41,7 +41,7 @@
             "Linearized": "false"
         },
         "Linear solver": {
-            "Maximum number of iterations": "100",
+            "Maximum number of iterations": "1000",
             "Tolerance": "1e-4",
             "Reduction": "1e-4",
             "GMRES": {
@@ -59,18 +59,20 @@
         "Spalart-Allmaras": {
             "Freestream nu tilde": "5.0e-7",
             "Wall boundary tag": "3",
-            "Inlet boundary tags": "1, 4, 5"
+            "Inlet boundary tags": "1, 4, 5",
+            "Use wall functions": "true",
+            "Y plus switch": "11.06"
         },
         "Time solver": {
-            "Final time": "20.0",
-            "Time step": "5e-3",
+            "Final time": "500.0",
+            "Time step": "0.02",
             "BDF order": "1",
             "Non-linearity treatment": "Implicit",
-            "Bisection max depth": "0",
-            "Bisection dt ramp steps": "0"
+            "Bisection max depth": "3",
+            "Bisection dt ramp steps": "5"
         },
         "Output": {
-            "Save output every n timesteps": "40"
+            "Save output every n timesteps": "1"
         },
         "Backflow stabilization": {
             "Type": "Inertial",
@@ -80,10 +82,7 @@
         "Preconditioner": {
             "Preconditioner": "SIMPLE",
             "Inverse of F": {
-                "Preconditioner type": "AdditiveSchwarz",
-                "AdditiveSchwarz parameters": {
-                    "Inner solver": "ILUT"
-                }
+                "Preconditioner type": "AMG"
             },
             "Inverse of Schur complement (SIMPLE and SCR only)": {
                 "Preconditioner type": "AMG"
