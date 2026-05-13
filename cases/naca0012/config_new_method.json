@@ -1,11 +1,11 @@
 {
     "Example fluid dynamics airfoil": {
         "Boundary conditions": {
-            "Airfoil wall tag": "2",
-            "Inlet tag": "3",
-            "Outlet tag": "4",
-            "Farfield top tag": "3",
-            "Farfield bottom tag": "3",
+            "Airfoil wall tag": "3",
+            "Inlet tag": "1",
+            "Outlet tag": "2",
+            "Farfield top tag": "1",
+            "Farfield bottom tag": "1",
             "Obstacle characteristic length": "1.0",
             "Freestream": {
                 "Time evolution": "Ramp",
@@ -16,15 +16,13 @@
                     "Start time": "0.0",
                     "Load time": "2.0"
                 },
-                "Freestream": {
-                    "Angle of attack": "4.0"
-                }
+                "Freestream": { "Angle of attack": "4.0" }
             }
         },
         "Aerodynamics coefficients": {
             "Inlet velocity": "1.0",
             "Obstacle characteristic surface area": "1.0",
-            "Output filename": "force_vmsles.csv"
+            "Output filename": "force_sa_113-33.csv"
         }
     },
     "Fluid dynamics": {
@@ -35,7 +33,7 @@
             "Velocity FE space degree": "2",
             "Pressure FE space degree": "1",
             "File": {
-                "Filename": "/work/cases/naca0012/n0012_113-33.msh",
+                "Filename": "/work/cases/naca0012/n0012_113-33_lifex.msh",
                 "Scaling factor": "1"
             }
         },
@@ -52,11 +50,11 @@
         },
         "Physical constants and models": {
             "Density": "1.0",
-            "Viscosity": "1.0e-3"
+            "Viscosity": "1.667e-7"
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
-            "Turbulence model": "VMS-LES",
+            "Turbulence model": "None",
             "Constant factor": "1.0",
             "Stabilization parameters computation": "Metric-tensors"
         },
@@ -74,7 +72,7 @@
         "Backflow stabilization": {
             "Type": "Inertial",
             "Beta": 1.0,
-            "Tags of backflow stabilized Neumann boundaries": "4"
+            "Tags of backflow stabilized Neumann boundaries": "2"
         },
         "Preconditioner": {
             "Preconditioner": "SIMPLE",
@@ -84,6 +82,13 @@
             "Inverse of Schur complement (SIMPLE and SCR only)": {
                 "Preconditioner type": "AMG"
             }
+        },
+        "Spalart-Allmaras": {
+            "Freestream nu tilde": "5e-7",
+            "Wall boundary tag": "3",
+            "Inlet boundary tags": "1",
+            "Use wall functions": "false",
+            "Y plus switch": "11.06"
         }
     }
 }
