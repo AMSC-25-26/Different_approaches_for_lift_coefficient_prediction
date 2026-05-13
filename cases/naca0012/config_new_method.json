@@ -1,11 +1,11 @@
 {
     "Example fluid dynamics airfoil": {
         "Boundary conditions": {
-            "Airfoil wall tag": "3",
-            "Inlet tag": "1",
-            "Outlet tag": "2",
-            "Farfield top tag": "4",
-            "Farfield bottom tag": "5",
+            "Airfoil wall tag": "2",
+            "Inlet tag": "3",
+            "Outlet tag": "4",
+            "Farfield top tag": "3",
+            "Farfield bottom tag": "3",
             "Obstacle characteristic length": "1.0",
             "Freestream": {
                 "Time evolution": "Ramp",
@@ -14,7 +14,7 @@
                     "Initial value": "0.0",
                     "Final value": "1.0",
                     "Start time": "0.0",
-                    "Load time": "5.0"
+                    "Load time": "2.0"
                 },
                 "Freestream": {
                     "Angle of attack": "4.0"
@@ -32,8 +32,10 @@
             "Mesh type": "File",
             "Element type": "Hex",
             "Number of refinements": "0",
+            "Velocity FE space degree": "2",
+            "Pressure FE space degree": "1",
             "File": {
-                "Filename": "/work/cases/naca0012/naca0012_yp50.msh",
+                "Filename": "/work/cases/naca0012/n0012_113-33.msh",
                 "Scaling factor": "1"
             }
         },
@@ -41,8 +43,8 @@
             "Linearized": "false"
         },
         "Linear solver": {
-            "Maximum number of iterations": "50",
-            "Tolerance": "1e-3",
+            "Maximum number of iterations": "10000",
+            "Tolerance": "1e-4",
             "Reduction": "1e-3",
             "GMRES": {
                 "Maximum basis size": "500"
@@ -50,29 +52,24 @@
         },
         "Physical constants and models": {
             "Density": "1.0",
-            "Viscosity": "1.667e-7"
+            "Viscosity": "1.0e-3"
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
-            "Turbulence model": "None"
-        },
-        "Spalart-Allmaras": {
-            "Freestream nu tilde": "5.0e-7",
-            "Wall boundary tag": "2",
-            "Inlet boundary tags": "3",
-            "Use wall functions": "true",
-            "Y plus switch": "11.06"
+            "Turbulence model": "VMS-LES",
+            "Constant factor": "1.0",
+            "Stabilization parameters computation": "Metric-tensors"
         },
         "Time solver": {
             "Final time": "500.0",
-            "Time step": "0.01",
+            "Time step": "1e-4",
             "BDF order": "1",
             "Non-linearity treatment": "Implicit",
             "Bisection max depth": "5",
             "Bisection dt ramp steps": "5"
         },
         "Output": {
-            "Save output every n timesteps": "1000"
+            "Save output every n timesteps": "10"
         },
         "Backflow stabilization": {
             "Type": "Inertial",
