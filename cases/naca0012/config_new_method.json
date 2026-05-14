@@ -42,15 +42,15 @@
         },
         "Linear solver": {
             "Maximum number of iterations": "10000",
-            "Tolerance": "1e-4",
-            "Reduction": "1e-3",
+            "Tolerance": "1e-5",
+            "Reduction": "1e-4",
             "GMRES": {
                 "Maximum basis size": "500"
             }
         },
         "Physical constants and models": {
             "Density": "1.0",
-            "Viscosity": "1.667e-7"
+            "Viscosity": "1.0e-5"
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
