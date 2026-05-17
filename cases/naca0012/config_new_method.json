@@ -7,6 +7,7 @@
             "Farfield top tag": "1",
             "Farfield bottom tag": "1",
             "Obstacle characteristic length": "1.0",
+            "Angle of attack": "4.0",
             "Freestream": {
                 "Time evolution": "Ramp",
                 "Space distribution": "Freestream",
@@ -16,7 +17,9 @@
                     "Start time": "0.0",
                     "Load time": "2.0"
                 },
-                "Freestream": { "Angle of attack": "4.0" }
+                "Freestream": {
+                    "Angle of attack": "4.0"
+                }
             }
         },
         "Aerodynamics coefficients": {
@@ -33,7 +36,7 @@
             "Velocity FE space degree": "2",
             "Pressure FE space degree": "1",
             "File": {
-                "Filename": "/work/cases/naca0012/n0012_113-33_lifex.msh",
+                "Filename": "/work/cases/naca0012/naca0012_re1e6_v11.msh",
                 "Scaling factor": "1"
             }
         },
@@ -50,7 +53,7 @@
         },
         "Physical constants and models": {
             "Density": "1.0",
-            "Viscosity": "1.0e-5"
+            "Viscosity": "1.0e-3"
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
@@ -59,8 +62,8 @@
             "Stabilization parameters computation": "Metric-tensors"
         },
         "Time solver": {
-            "Final time": "500.0",
-            "Time step": "1e-4",
+            "Final time": "15.0",
+            "Time step": "5e-4",
             "BDF order": "1",
             "Non-linearity treatment": "Implicit",
             "Bisection max depth": "5",
