@@ -1,4 +1,5 @@
 build/
+results/
 .cache/
 *.o
 live_output.log

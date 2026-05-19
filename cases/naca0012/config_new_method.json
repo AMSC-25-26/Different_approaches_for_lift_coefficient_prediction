@@ -36,7 +36,7 @@
             "Velocity FE space degree": "2",
             "Pressure FE space degree": "1",
             "File": {
-                "Filename": "/work/cases/naca0012/naca0012_re1e6_v11.msh",
+                "Filename": "/work/cases/naca0012/n0012_113-33_lifex.msh",
                 "Scaling factor": "1"
             }
         },
@@ -53,7 +53,7 @@
         },
         "Physical constants and models": {
             "Density": "1.0",
-            "Viscosity": "1.0e-3"
+            "Viscosity": "1.0e-6"
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
