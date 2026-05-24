@@ -15,6 +15,88 @@
 
 namespace fs = std::filesystem;
 
+namespace {
+
+/** @brief Checks if a pair of double values represent valid airfoil coordinate values.
+ * @param x_val The x-coordinate of the point.
+ * @param z_val The z-coordinate of the point.
+ * @return True if the point is within the valid range, false otherwise.
+ */
+bool isCoordinateLine(double x_val, double z_val) {
+    return x_val >= -0.5 && x_val <= 1.5 && z_val >= -1.0 && z_val <= 1.0;
+}
+
+/**
+ * @brief Reconstructs a continuous airfoil boundary from a list of raw points.
+ * It removes duplicate consecutive points and attempts to stitch the points into
+ * a single closed loop, which is necessary for accurate SDF generation.
+ * @param raw_points A vector of Point structures representing the raw coordinates read from a file.
+ * @return A vector of Point structures forming a closed, clean airfoil boundary.
+ */
+std::vector<Point> buildBoundary(const std::vector<Point>& raw_points) {
+    std::vector<Point> boundary;
+    boundary.reserve(raw_points.size());
+
+    // Iterates through the raw points and adds them to the boundary vector, skipping consecutive duplicates.
+    for (const auto& point : raw_points) {
+        if (boundary.empty() || point.x != boundary.back().x || point.z != boundary.back().z) {
+            boundary.push_back(point);
+        }
+    }
+
+    // If the first and last points are the same, remove the last point to avoid duplication.
+    if (boundary.size() >= 2) {
+        const Point& first = boundary.front();
+        const Point& last = boundary.back();
+        if (first.x == last.x && first.z == last.z) {
+            boundary.pop_back(); // Remove the redundant last point.
+        }
+    }
+
+    // If after cleaning, we don't have enough points to form a polygon (at least 3), return early.
+    if (boundary.size() < 3) {
+        return boundary;
+    }
+
+    // It looks for the largest "drop" in x-coordinate to identify a potential split point,
+    // which often signifies the transition between surfaces (e.g., at the leading or trailing edge).
+    size_t split_idx = 0;
+    double largest_drop = 0.0;
+
+    // Iterate through consecutive points to find the largest drop in x.
+    for (size_t i = 1; i < boundary.size(); ++i) {
+        const double delta_x = boundary[i].x - boundary[i - 1].x;
+        if (delta_x < largest_drop) {
+            largest_drop = delta_x;
+            split_idx = i;
+        }
+    }
+
+    // If a significant drop (heuristic: less than -0.5) was found, and it's not at the very beginning or end, attempt to stitch the boundary into a single loop.
+    if (largest_drop < -0.5 && split_idx > 0 && split_idx < boundary.size()) {
+        std::vector<Point> stitched;
+        stitched.reserve(boundary.size() - 1);
+
+        stitched.insert(stitched.end(), boundary.begin(), boundary.begin() + split_idx);
+
+        // Add points from the end back towards the split index (part of the second surface, in reverse)
+        // in order to connect the two surfaces into a single closed loop.
+        for (size_t i = boundary.size() - 1; i > split_idx; --i) {
+            stitched.push_back(boundary[i]);
+        }
+
+        // If the stitched boundary is valid (>= 3 points), return it.
+        if (stitched.size() >= 3) {
+            return stitched;
+        }
+    }
+
+    // If no significant drop was detected or stitching failed, return the cleaned, but potentially not "stitched", boundary.
+    return boundary;
+}
+
+} // namespace
+
 /**
  * @brief Main function of the SDF generation executable.
  * 
@@ -87,6 +169,7 @@ int main(int argc, char** argv) {
         std::string line;
         // Stores raw coordinate pairs from the file.
         std::vector<Point> raw_points;
+        raw_points.reserve(128);
         while (std::getline(infile, line)) {
             if (line.empty()) {
                 continue;
@@ -94,11 +177,8 @@ int main(int argc, char** argv) {
             std::istringstream iss(line);
             double x_val, z_val;
             // Attempt to extract two double values (x and z coordinates) from the line.
-            if (iss >> x_val >> z_val) {
-                // Skip headers/metadata by ensuring coordinate values are within a valid bounding box.
-                if (x_val >= -0.5 && x_val <= 1.5 && z_val >= -1.0 && z_val <= 1.0) {
-                    raw_points.push_back({x_val, z_val});
-                }
+            if (iss >> x_val >> z_val && isCoordinateLine(x_val, z_val)) {
+                raw_points.push_back({x_val, z_val});
             }
         }
 
@@ -110,38 +190,8 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        // Detect format:
-        // - Lednicer format starts at the leading edge (x close to 0.0).
-        // - Selig format starts at the trailing edge (x close to 1.0).
-        bool is_lednicer = (raw_points[0].x < 0.2);
-
         datFile airfoil;
-        if (is_lednicer) {
-            // Find the index where the coordinates drop back to start the bottom surface.
-            size_t split_idx = 0;
-            for (size_t i = 1; i < raw_points.size(); ++i) {
-                if (raw_points[i].x < raw_points[i - 1].x - 0.5) {
-                    split_idx = i;
-                    break;
-                }
-            }
-
-            if (split_idx > 0 && split_idx < raw_points.size()) {
-                std::vector<Point> top_surface(raw_points.begin(), raw_points.begin() + split_idx);
-                std::vector<Point> bot_surface(raw_points.begin() + split_idx, raw_points.end());
-
-                airfoil.boundary.insert(airfoil.boundary.end(), top_surface.begin(), top_surface.end());
-                // Reverse bottom surface to form a continuous loop, avoiding duplicating the leading edge.
-                // The first point of bot_surface is the leading edge, so we skip it during reversal.
-                for (auto it = bot_surface.rbegin(); it != bot_surface.rend() - 1; ++it) {
-                    airfoil.boundary.push_back(*it);
-                }
-            } else {
-                airfoil.boundary = raw_points;
-            }
-        } else { // Selig format is already a single continuous closed loop.
-            airfoil.boundary = raw_points;
-        }
+        airfoil.boundary = buildBoundary(raw_points);
 
         if (airfoil.boundary.size() < 3) {
             if (rank == 0) {

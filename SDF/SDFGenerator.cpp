@@ -208,6 +208,7 @@ std::vector<double> SDFGenerator::generateTensorMPI() {
                         MPI_DOUBLE,        // Data type of elements.
                         global_sdf.data(), // Array of counts for each process's received data.
                         recvcounts.data(), // Array of displacements for each process's data.
+                        displs.data(),     // Offsets of each rank's chunk in the global array.
                         MPI_DOUBLE,        // Data type of elements to receive.
                         MPI_COMM_WORLD);   // MPI communicator for the operation.
 
