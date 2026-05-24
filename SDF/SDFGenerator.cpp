@@ -95,7 +95,7 @@ SDFGenerator::SDFGenerator(const std::vector<Point>& boundary) : airfoil{boundar
     normalizePoint(airfoil);
 }
 
-void SDFGenerator::mappingToMatrix(std::vector<double>& sdf) {
+void SDFGenerator::mappingToMatrix(const std::vector<double>& sdf, const std::string& filename) {
     const int expected_size = GRID_SIZE * GRID_SIZE;
     if (static_cast<int>(sdf.size()) != expected_size) {
         std::cerr << "Invalid SDF size: expected " << expected_size
@@ -103,9 +103,9 @@ void SDFGenerator::mappingToMatrix(std::vector<double>& sdf) {
         return;
     }
 
-    std::ofstream outfile("sdf_matrix.txt");
+    std::ofstream outfile(filename);
     if (!outfile) {
-        std::cerr << "Error opening output file sdf_matrix.txt" << std::endl;
+        std::cerr << "Error opening output file " << filename << std::endl;
         return;
     }
 

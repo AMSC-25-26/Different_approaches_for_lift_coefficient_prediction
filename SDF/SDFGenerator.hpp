@@ -6,6 +6,7 @@
 #include <cmath>
 #include <algorithm>
 #include <iostream>
+#include <string>
 
 struct Point
 {
@@ -23,10 +24,10 @@ private:
     
     // Grid parameters specified in the paper
     const int GRID_SIZE = 150;
-    const double X_MIN = -0.15;
-    const double X_MAX = 1.01;
-    const double Z_MIN = -0.12;
-    const double Z_MAX = 0.12;
+    const double X_MIN = -0.2;
+    const double X_MAX = 1.1;
+    const double Z_MIN = -0.4;
+    const double Z_MAX = 0.4;
 
     double cord_size;
 
@@ -45,7 +46,7 @@ private:
 public:
     SDFGenerator(const std::vector<Point>& boundary);
 
-    void mappingToMatrix(std::vector<double>& sdf);
+    void mappingToMatrix(const std::vector<double>& sdf, const std::string& filename);
 
     std::vector<double> generateTensorMPI();
 };
