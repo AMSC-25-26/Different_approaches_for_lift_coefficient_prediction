@@ -2,13 +2,12 @@
 #include "LeakyReLULayer.hpp"
 #include "Conv2DLayer.hpp"
 #include "FlattenLayer.hpp"
+#include "ConcatenateLayer.hpp"
 #include "CNNModel.hpp"
 #include "AdamOptimizer.hpp"
 #include "Loss.hpp"
-#include "MNISTDataLoader.hpp"
+#include "NPZDataLoader.hpp"
 #include "Tensor.hpp"
-#include <algorithm>
-#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -28,54 +27,6 @@ size_t conv_out_dim(size_t in_dim, int kernel, int stride, int padding) {
         throw std::invalid_argument("Convolution kernel larger than padded input.");
     }
     return (in_dim + 2 * p - k) / s + 1;
-}
-
-size_t argmax_row(const float* row, size_t classes) {
-    size_t best = 0;
-    float best_val = row[0];
-    for (size_t c = 1; c < classes; ++c) {
-        if (row[c] > best_val) {
-            best_val = row[c];
-            best = c;
-        }
-    }
-    return best;
-}
-
-size_t count_correct(const std::shared_ptr<Tensor>& logits,
-                     const std::shared_ptr<Tensor>& targets) {
-    if (!logits || !targets) {
-        throw std::invalid_argument("count_correct received null tensors.");
-    }
-    const std::vector<size_t> log_shape = logits->get_shape();
-    const std::vector<size_t> tgt_shape = targets->get_shape();
-    if (log_shape.size() != 2 || tgt_shape.size() != 2 || log_shape != tgt_shape) {
-        throw std::invalid_argument("count_correct expects matching 2D logits and targets.");
-    }
-
-    const size_t batch = log_shape[0];
-    const size_t classes = log_shape[1];
-    const float* log_ptr = logits->get_data();
-    const float* tgt_ptr = targets->get_data();
-
-    size_t correct = 0;
-    for (size_t n = 0; n < batch; ++n) {
-        const size_t row_offset = n * classes;
-        const size_t pred = argmax_row(log_ptr + row_offset, classes);
-        size_t label = 0;
-        float label_val = tgt_ptr[row_offset];
-        for (size_t c = 1; c < classes; ++c) {
-            if (tgt_ptr[row_offset + c] > label_val) {
-                label_val = tgt_ptr[row_offset + c];
-                label = c;
-            }
-        }
-        if (pred == label) {
-            ++correct;
-        }
-    }
-
-    return correct;
 }
 
 std::shared_ptr<Tensor> slice_batch_tensor(const std::shared_ptr<Tensor>& batch,
@@ -119,113 +70,113 @@ int main(int argc, char** argv) {
     MPI_Comm_size(MPI_COMM_WORLD, &world_size);
 
     try {
-        const std::string images_path = (argc > 1)
-                                            ? argv[1]
-                                            : std::string("data/train-images-idx3-ubyte");
-        const std::string labels_path = (argc > 2)
-                                            ? argv[2]
-                                            : std::string("data/train-labels-idx1-ubyte");
-
-        MNISTDataLoader loader(images_path, labels_path, 1);
-        const float val_split = 0.1f;
-        loader.set_validation_split(val_split, true);
+        NPZDataLoader train_loader("dataset/cnn_dataset_train.npz");
+        NPZDataLoader val_loader("dataset/cnn_dataset_test.npz");
 
         auto optimizer = std::make_shared<AdamOptimizer>(1e-3f);
-        CNNModel model(optimizer);
-        model.clear_concatenate_layer();
+        CNNModel model(optimizer); 
 
         const float leaky_alpha = 0.05f;
-        model.add_conv_layer(std::make_shared<Conv2DLayer>(1, 8, 3, 1, 0));
+        
+        // 1. Convolutional layer: 1 input channel, 8 output channels, kernel 5, stride 5, padding 0
+        model.add_conv_layer(std::make_shared<Conv2DLayer>(1, 8, 5, 5, 0));
         model.add_conv_layer(std::make_shared<LeakyReLULayer>(leaky_alpha));
         model.add_conv_layer(std::make_shared<FlattenLayer>());
 
-        size_t current_h = conv_out_dim(28, 3, 1, 0);
-        size_t current_w = conv_out_dim(28, 3, 1, 0);
-        const size_t flat_features = 8 * current_h * current_w;
+        // 2. Concatenate layer (merges with Re and Angle of Attack)
+        model.set_concatenate_layer(std::make_shared<ConcatenateLayer>());
 
-        model.add_dense_layer(std::make_shared<DenseLayer>(static_cast<int>(flat_features), 128));
+        size_t current_h = conv_out_dim(150, 5, 5, 0); 
+        size_t current_w = conv_out_dim(150, 5, 5, 0); 
+        const size_t flat_features = 8 * current_h * current_w; // 7200
+        
+        // 3. Feed forward network: 2 hidden layers of size 128, 64, and output 1
+        model.add_dense_layer(std::make_shared<DenseLayer>(static_cast<int>(flat_features + 2), 128));
         model.add_dense_layer(std::make_shared<LeakyReLULayer>(leaky_alpha));
-        model.add_dense_layer(std::make_shared<DenseLayer>(128, 10));
+        model.add_dense_layer(std::make_shared<DenseLayer>(128, 64));
+        model.add_dense_layer(std::make_shared<LeakyReLULayer>(leaky_alpha));
+        model.add_dense_layer(std::make_shared<DenseLayer>(64, 1));
 
         model.broadcast_initial_weights(0);
 
         const size_t local_batch = 64;
         const size_t global_batch = local_batch * static_cast<size_t>(world_size);
-        const size_t train_steps_per_epoch = loader.train_samples() / global_batch;
-        const size_t val_steps_per_epoch = loader.val_samples() / global_batch;
+        const size_t train_steps_per_epoch = train_loader.num_samples() / global_batch;
+        const size_t val_steps_per_epoch = val_loader.num_samples() / global_batch;
+
         if (train_steps_per_epoch == 0) {
             throw std::runtime_error("Batch size larger than dataset.");
         }
 
         const int epochs = 100;
         for (int epoch = 0; epoch < epochs; ++epoch) {
-            loader.reset_train(true);
-            loader.reset_val(false);
-            double local_loss_sum = 0.0;
-            unsigned long long local_correct = 0;
-            unsigned long long local_seen = 0;
+            train_loader.reset();
+            val_loader.reset();
+            
+            double local_train_loss = 0.0;
+            unsigned long long local_train_seen = 0;
 
             for (size_t step = 0; step < train_steps_per_epoch; ++step) {
-                auto batch = loader.get_train_batch(global_batch);
+                auto batch = train_loader.get_batch(global_batch);
                 const size_t start = static_cast<size_t>(rank) * local_batch;
 
-                auto images = slice_batch_tensor(batch[0], start, local_batch);
-                auto labels = slice_batch_tensor(batch[1], start, local_batch);
+                auto sdf_batch = slice_batch_tensor(batch[0], start, local_batch);
+                auto scalar_batch = slice_batch_tensor(batch[1], start, local_batch);
+                auto target_batch = slice_batch_tensor(batch[2], start, local_batch);
 
-                auto logits = model.forward(images, nullptr);
-                const float loss = Loss::cross_entropy_forward(logits, labels);
-                auto grad = Loss::cross_entropy_backward(logits, labels);
+                const float loss = model.train_step(sdf_batch, scalar_batch, target_batch);
 
-                model.backward(grad);
-                model.synchronize_gradients();
-                model.update();
-
-                local_loss_sum += static_cast<double>(loss) * static_cast<double>(local_batch);
-                local_correct += static_cast<unsigned long long>(count_correct(logits, labels));
-                local_seen += static_cast<unsigned long long>(local_batch);
+                local_train_loss += static_cast<double>(loss) * static_cast<double>(local_batch);
+                local_train_seen += static_cast<unsigned long long>(local_batch);
             }
 
-            unsigned long long local_val_correct = 0;
+            double local_val_loss = 0.0;
             unsigned long long local_val_seen = 0;
+            
             for (size_t step = 0; step < val_steps_per_epoch; ++step) {
-                auto batch = loader.get_val_batch(global_batch);
+                auto batch = val_loader.get_batch(global_batch);
                 const size_t start = static_cast<size_t>(rank) * local_batch;
 
-                auto images = slice_batch_tensor(batch[0], start, local_batch);
-                auto labels = slice_batch_tensor(batch[1], start, local_batch);
+                auto sdf_batch = slice_batch_tensor(batch[0], start, local_batch);
+                auto scalar_batch = slice_batch_tensor(batch[1], start, local_batch);
+                auto target_batch = slice_batch_tensor(batch[2], start, local_batch);
 
-                auto logits = model.forward(images, nullptr);
-                local_val_correct +=
-                    static_cast<unsigned long long>(count_correct(logits, labels));
+                auto preds = model.forward(sdf_batch, scalar_batch);
+                
+                auto alphas = std::make_shared<Tensor>(std::vector<size_t>{local_batch, 1});
+                float* scalar_ptr = scalar_batch->get_data();
+                float* alpha_ptr = alphas->get_data();
+                for (size_t n = 0; n < local_batch; ++n) {
+                    alpha_ptr[n] = scalar_ptr[n * 2 + 0]; // scalar_batch features are [Re, AoA] or [AoA, Re], assuming AoA is used in simm_forward
+                }
+
+                // Default lambda is 0 so simm_forward acts as MSE over the prediction.
+                const float loss = Loss::simm_forward(preds, target_batch, alphas, 0.0f);
+
+                local_val_loss += static_cast<double>(loss) * static_cast<double>(local_batch);
                 local_val_seen += static_cast<unsigned long long>(local_batch);
             }
 
-            double global_loss_sum = 0.0;
-            unsigned long long global_correct = 0;
-            unsigned long long global_seen = 0;
-            unsigned long long global_val_correct = 0;
+            double global_train_loss = 0.0;
+            unsigned long long global_train_seen = 0;
+            double global_val_loss = 0.0;
             unsigned long long global_val_seen = 0;
 
-            MPI_Reduce(&local_loss_sum, &global_loss_sum, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
-            MPI_Reduce(&local_correct, &global_correct, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
-            MPI_Reduce(&local_seen, &global_seen, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
-            MPI_Reduce(&local_val_correct, &global_val_correct, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
+            MPI_Reduce(&local_train_loss, &global_train_loss, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
+            MPI_Reduce(&local_train_seen, &global_train_seen, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
+            MPI_Reduce(&local_val_loss, &global_val_loss, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
             MPI_Reduce(&local_val_seen, &global_val_seen, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
 
-            if (rank == 0 && global_seen > 0) {
-                const double avg_loss = global_loss_sum / static_cast<double>(global_seen);
-                const double accuracy = static_cast<double>(global_correct) /
-                                        static_cast<double>(global_seen);
+            if (rank == 0 && global_train_seen > 0) {
+                const double avg_train_loss = global_train_loss / static_cast<double>(global_train_seen);
                 std::cout << "Epoch " << (epoch + 1) << "/" << epochs
-                          << " | Loss: " << avg_loss
-                          << " | Accuracy: " << accuracy;
+                          << " | Train Loss: " << avg_train_loss;
+                
                 if (global_val_seen > 0) {
-                    const double val_accuracy =
-                        static_cast<double>(global_val_correct) /
-                        static_cast<double>(global_val_seen);
-                    std::cout << " | Val Accuracy: " << val_accuracy;
+                    const double avg_val_loss = global_val_loss / static_cast<double>(global_val_seen);
+                    std::cout << " | Val Loss: " << avg_val_loss;
                 } else {
-                    std::cout << " | Val Accuracy: n/a";
+                    std::cout << " | Val Loss: n/a";
                 }
                 std::cout << std::endl;
             }
