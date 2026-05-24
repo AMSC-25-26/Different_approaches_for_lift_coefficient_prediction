@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
         NPZDataLoader train_loader("dataset/cnn_dataset_train.npz");
         NPZDataLoader val_loader("dataset/cnn_dataset_test.npz");
 
-        auto optimizer = std::make_shared<AdamOptimizer>(1e-3f);
+        auto optimizer = std::make_shared<AdamOptimizer>(1e-5f);
         CNNModel model(optimizer); 
 
         const float leaky_alpha = 0.05f;

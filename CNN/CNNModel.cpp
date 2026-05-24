@@ -239,15 +239,39 @@ void CNNModel::backward(std::shared_ptr<Tensor> loss_grad) {
 }
 
 void CNNModel::update() {
+    auto clip_layer = [](const std::shared_ptr<Layer>& layer) {
+        auto clip_tensor = [](const std::shared_ptr<Tensor>& t) {
+            if (t) {
+                float* grad = t->get_grad();
+                size_t size = t->size();
+                for (size_t i = 0; i < size; ++i) {
+                    if (grad[i] > 1.0f) grad[i] = 1.0f;
+                    else if (grad[i] < -1.0f) grad[i] = -1.0f;
+                }
+            }
+        };
+
+        if (auto conv = std::dynamic_pointer_cast<Conv2DLayer>(layer)) {
+            clip_tensor(conv->get_weights_tensor());
+            clip_tensor(conv->get_biases_tensor());
+        } else if (auto dense = std::dynamic_pointer_cast<DenseLayer>(layer)) {
+            clip_tensor(dense->get_weights_tensor());
+            clip_tensor(dense->get_biases_tensor());
+        }
+    };
+
     for (auto& layer : conv_blocks) {
+        clip_layer(layer);
         layer->update_weights(optimizer);
     }
 
     if (concatenate_layer) {
+        clip_layer(concatenate_layer);
         concatenate_layer->update_weights(optimizer);
     }
 
     for (auto& layer : dense_blocks) {
+        clip_layer(layer);
         layer->update_weights(optimizer);
     }
 }

@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <cstdio>
 #include <iostream>
+#include <cmath>
 
 NPZDataLoader::NPZDataLoader(const std::string& npz_path) {
     load_array(npz_path, "X_sdf", _x_sdf);
@@ -18,6 +19,56 @@ NPZDataLoader::NPZDataLoader(const std::string& npz_path) {
     }
     if (_x_scalars.size() != _num_samples * 2) {
         throw std::runtime_error("X_scalars dimension mismatch in dataset: " + npz_path);
+    }
+
+    // Normalize _x_sdf
+    if (!_x_sdf.empty()) {
+        double sum = 0.0;
+        for (float v : _x_sdf) sum += v;
+        double mean = sum / _x_sdf.size();
+        double var_sum = 0.0;
+        for (float v : _x_sdf) var_sum += (v - mean) * (v - mean);
+        double std_dev = std::sqrt(var_sum / _x_sdf.size());
+        if (std_dev < 1e-8) std_dev = 1.0;
+        for (float& v : _x_sdf) v = static_cast<float>((v - mean) / std_dev);
+    }
+
+    // Normalize _x_scalars (column 0 and 1 separately)
+    if (!_x_scalars.empty()) {
+        double sum0 = 0.0, sum1 = 0.0;
+        for (size_t i = 0; i < _x_scalars.size(); i += 2) {
+            sum0 += _x_scalars[i];
+            sum1 += _x_scalars[i+1];
+        }
+        double mean0 = sum0 / _num_samples;
+        double mean1 = sum1 / _num_samples;
+        
+        double var0 = 0.0, var1 = 0.0;
+        for (size_t i = 0; i < _x_scalars.size(); i += 2) {
+            var0 += (_x_scalars[i] - mean0) * (_x_scalars[i] - mean0);
+            var1 += (_x_scalars[i+1] - mean1) * (_x_scalars[i+1] - mean1);
+        }
+        double std0 = std::sqrt(var0 / _num_samples);
+        double std1 = std::sqrt(var1 / _num_samples);
+        if (std0 < 1e-8) std0 = 1.0;
+        if (std1 < 1e-8) std1 = 1.0;
+        
+        for (size_t i = 0; i < _x_scalars.size(); i += 2) {
+            _x_scalars[i] = static_cast<float>((_x_scalars[i] - mean0) / std0);
+            _x_scalars[i+1] = static_cast<float>((_x_scalars[i+1] - mean1) / std1);
+        }
+    }
+
+    // Normalize _y_cl
+    if (!_y_cl.empty()) {
+        double sum = 0.0;
+        for (float v : _y_cl) sum += v;
+        double mean = sum / _y_cl.size();
+        double var_sum = 0.0;
+        for (float v : _y_cl) var_sum += (v - mean) * (v - mean);
+        double std_dev = std::sqrt(var_sum / _y_cl.size());
+        if (std_dev < 1e-8) std_dev = 1.0;
+        for (float& v : _y_cl) v = static_cast<float>((v - mean) / std_dev);
     }
 
     reset();
