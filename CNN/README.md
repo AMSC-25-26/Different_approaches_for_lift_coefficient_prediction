@@ -10,21 +10,21 @@ Minimal C++ CNN framework with manual forward/backward passes, optional MPI grad
      cd CNN
      ```
 
-2. Build the executable (choose one):
+2. Build the executable (choose one). Sources are now under `src/`; add `-I src` so headers resolve:
 
-     ```bash
-     clang++ -std=c++20 *.cpp -o cnn_executable
-     ```
+    ```bash
+    clang++ -std=c++20 src/core/*.cpp src/layers/*.cpp src/model/*.cpp src/data/*.cpp src/optimizers/*.cpp main.cpp -I src -o cnn_executable
+    ```
 
-     ```bash
-     g++ -std=c++20 *.cpp -o cnn_executable
-     ```
+    ```bash
+    g++ -std=c++20 src/core/*.cpp src/layers/*.cpp src/model/*.cpp src/data/*.cpp src/optimizers/*.cpp main.cpp -I src -o cnn_executable
+    ```
 
-     If you have MPI installed and want parallel execution:
+    If you have MPI installed and want parallel execution:
 
-     ```bash
-     mpic++ -std=c++20 *.cpp -o cnn_executable
-     ```
+    ```bash
+    mpic++ -std=c++20 src/core/*.cpp src/layers/*.cpp src/model/*.cpp src/data/*.cpp src/optimizers/*.cpp main.cpp -I src -o cnn_executable
+    ```
 
 3. Run (single process):
 

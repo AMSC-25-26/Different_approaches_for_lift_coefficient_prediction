@@ -1,9 +1,9 @@
 #ifndef CNNMODEL_HPP
 #define CNNMODEL_HPP
 
-#include "Layer.hpp"
-#include "Optimizer.hpp"
-#include "Tensor.hpp"
+#include "layers/Layer.hpp"
+#include "optimizers/Optimizer.hpp"
+#include "core/Tensor.hpp"
 #include <memory>
 #include <string>
 #include <vector>

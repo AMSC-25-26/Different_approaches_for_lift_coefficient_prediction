@@ -2,7 +2,7 @@
 #define DENSELAYER_HPP
 
 #include "Layer.hpp"
-#include "Optimizer.hpp"
+#include "optimizers/Optimizer.hpp"
 #include <memory> // TODO check if we need this include
 #include <vector>
 

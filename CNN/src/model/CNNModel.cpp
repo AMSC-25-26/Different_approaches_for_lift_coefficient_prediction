@@ -1,8 +1,8 @@
 #include "CNNModel.hpp"
-#include "ConcatenateLayer.hpp"
-#include "Conv2DLayer.hpp"
-#include "DenseLayer.hpp"
-#include "Loss.hpp"
+#include "layers/ConcatenateLayer.hpp"
+#include "layers/Conv2DLayer.hpp"
+#include "layers/DenseLayer.hpp"
+#include "core/Loss.hpp"
 #include <fstream>
 #include <algorithm>
 #include <limits>

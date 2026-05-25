@@ -2,7 +2,7 @@
 #define CONV2DLAYER_HPP
 
 #include "Layer.hpp"
-#include "Optimizer.hpp"
+#include "optimizers/Optimizer.hpp"
 #include <memory>
 #include <utility>
 #include <vector>

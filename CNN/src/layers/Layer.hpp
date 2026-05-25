@@ -1,7 +1,7 @@
 #ifndef LAYER_HPP
 #define LAYER_HPP
 
-#include "Tensor.hpp"
+#include "core/Tensor.hpp"
 #include <memory>
 #include <string>
 

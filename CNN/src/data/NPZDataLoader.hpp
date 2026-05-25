@@ -1,7 +1,7 @@
 #ifndef NPZDATALOADER_HPP
 #define NPZDATALOADER_HPP
 
-#include "Tensor.hpp"
+#include "core/Tensor.hpp"
 #include <cstddef>
 #include <memory>
 #include <string>

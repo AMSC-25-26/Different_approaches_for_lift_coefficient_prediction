@@ -1,7 +1,7 @@
 #ifndef MNISTDATALOADER_HPP
 #define MNISTDATALOADER_HPP
 
-#include "Tensor.hpp"
+#include "core/Tensor.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <memory>
