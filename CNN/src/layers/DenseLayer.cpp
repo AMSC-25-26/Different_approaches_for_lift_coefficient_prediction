@@ -72,10 +72,12 @@ DenseLayer::forward(const std::vector<std::shared_ptr<Tensor>> &inputs) {
     // Y[b, j] = sum_i (X[b, i] * W[j, i]) + b[j]
     for (size_t b = 0; b < batch_size; ++b) { // iterates over batch samples
         for (size_t j = 0; j < (size_t)_output_features; ++j) { // iterates over output features.
-        float sum = b_ptr[j];
+          // Sum starts with the bias for the current output feature
+          float sum = b_ptr[j];
             for (size_t i = 0; i < (size_t)_input_features; ++i) { // iterates over input features.
                 sum += x_ptr[b * _input_features + i] * w_ptr[j * _input_features + i];
             }
+            // Store the computed output value for the current batch and output feature.
             y_ptr[b * _output_features + j] = sum;
         }
     }
@@ -152,10 +154,8 @@ DenseLayer::backward(std::shared_ptr<Tensor> grad_output) {
 void DenseLayer::update_weights(std::shared_ptr<Optimizer> optimizer) {
   if (optimizer) {
     // Update weights and biases using the optimizer's apply_gradients method
-    optimizer->apply_gradients(_weights->get_data(), _weights->get_grad(),
-                               _weights->size());
-    optimizer->apply_gradients(_biases->get_data(), _biases->get_grad(),
-                               _biases->size());
+    optimizer->apply_gradients(_weights->get_data(), _weights->get_grad(), _weights->size());
+    optimizer->apply_gradients(_biases->get_data(), _biases->get_grad(), _biases->size());
   }
 }
 

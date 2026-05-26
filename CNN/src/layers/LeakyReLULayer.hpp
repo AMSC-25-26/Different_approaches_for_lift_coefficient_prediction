@@ -13,7 +13,8 @@
 #include <vector>
 
 /**
- * @brief Implements a Leaky Rectified Linear Unit (Leaky ReLU) activation layer.
+ * @class LeakyReLULayer
+ * @brief Represents a Leaky Rectified Linear Unit (Leaky ReLU) activation layer.
  */
 class LeakyReLULayer : public Layer {
     private:

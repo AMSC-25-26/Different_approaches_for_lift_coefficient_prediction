@@ -16,6 +16,7 @@
 // #include <string>
 
 /** 
+ * @class DenseLayer
  * @brief Represents a fully-connected (Dense) layer in a neural network.
  * It performs the linear transformation Y = X * W^T + b, where X is the input, W are the weights, and b are the biases.
  */

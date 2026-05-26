@@ -17,6 +17,7 @@
 class Optimizer;
 
 /**
+ * @class Layer
  * @brief Abstract base class for all neural network layers, specifying the fundamental operations required for a layer.
  */
 class Layer {

@@ -11,8 +11,8 @@
 #include <vector>
 
 /**
- * @brief Tensor class to hold multi-dimensional array to store data and
- * gradients for the CNN model.
+ * @class Tensor
+ * @brief Tensor class to hold multi-dimensional array to store data and gradients for the CNN model.
  */
 class Tensor {
 private:

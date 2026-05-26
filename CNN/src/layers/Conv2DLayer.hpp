@@ -14,7 +14,8 @@
 #include <vector>
 
 /**
- * @brief Implements a 2D convolutional layer for a CNN model.
+ * @class Conv2DLayer
+ * @brief Represents a 2D convolutional layer in a neural network.
  */
 class Conv2DLayer : public Layer {
     private:
