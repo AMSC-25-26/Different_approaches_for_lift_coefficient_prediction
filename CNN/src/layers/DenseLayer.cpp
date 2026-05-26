@@ -1,3 +1,9 @@
+/**
+ * @file DenseLayer.cpp
+ * @brief Implementation file for the DenseLayer class.
+ * Implements the DenseLayer class, responsible for implementing dense (fully connected) layers in the CNN model.
+ */
+
 #include "DenseLayer.hpp"
 #include <cmath>
 #include <random>
@@ -68,8 +74,6 @@ DenseLayer::forward(const std::vector<std::shared_ptr<Tensor>> &inputs) {
         for (size_t j = 0; j < (size_t)_output_features; ++j) { // iterates over output features.
         float sum = b_ptr[j];
             for (size_t i = 0; i < (size_t)_input_features; ++i) { // iterates over input features.
-                // - X is accessed as x_ptr[b * _input_features + i].
-                // - W is accessed as w_ptr[j * _input_features + i] since W is stored in row-major order.
                 sum += x_ptr[b * _input_features + i] * w_ptr[j * _input_features + i];
             }
             y_ptr[b * _output_features + j] = sum;
@@ -104,8 +108,6 @@ DenseLayer::backward(std::shared_ptr<Tensor> grad_output) {
     for (size_t i = 0; i < (size_t)_input_features; ++i) { // iterates over input features
       float sum = 0.0f;
       for (size_t j = 0; j < (size_t)_output_features; ++j) { // iterates over output features
-        // - dY is accessed as dy_ptr[b * _output_features + j]
-        // - W is accessed as w_ptr[j * _input_features + i]
         sum += dy_ptr[b * _output_features + j] * w_ptr[j * _input_features + i];
       }
       // Store the computed gradient for the input feature
@@ -123,8 +125,6 @@ DenseLayer::backward(std::shared_ptr<Tensor> grad_output) {
     for (size_t i = 0; i < (size_t)_input_features; ++i) { // iterates over input features
       float sum = 0.0f;
       for (size_t b = 0; b < batch_size; ++b) { // iterates over batch samples
-        // - dY is accessed as dy_ptr[b * _output_features + j]
-        // - X is accessed as x_ptr[b * _input_features + i]
         sum += dy_ptr[b * _output_features + j] * x_ptr[b * _input_features + i];
       }
       // Store the computed gradient for the weight
@@ -140,7 +140,6 @@ DenseLayer::backward(std::shared_ptr<Tensor> grad_output) {
   for (size_t j = 0; j < (size_t)_output_features; ++j) { // iterates over output features
     float sum = 0.0f;
     for (size_t b = 0; b < batch_size; ++b) { // iterates over batch samples
-      // - dY is accessed as dy_ptr[b * _output_features + j]
       sum += dy_ptr[b * _output_features + j];
     }
     // Store the computed gradient for the bias
