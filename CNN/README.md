@@ -1,145 +1,117 @@
 # CNN Model (C++/MPI)
 
-Minimal C++ CNN framework with manual forward/backward passes, optional MPI gradient averaging, and a runnable MNIST training example.
+This directory contains a custom C++ Convolutional Neural Network framework built from scratch. It features manual forward/backward passes, MPI for distributed gradient averaging across multiple processes, and a regression model designed to predict aerodynamic coefficients from Signed Distance Field (SDF) and scalar features (Reynolds number, Angle of Attack).
 
-## Quick start (Unix)
+---
 
-1. Enter the folder:
+## 1. Prerequisites
 
-     ```bash
-     cd CNN
-     ```
+To compile and run this model, you need:
+- A **C++20** compatible compiler (e.g., `g++`, `clang++`)
+- **MPI** installed on your system (e.g., OpenMPI or MPICH) to support distributed training via `mpic++` and `mpirun`.
+- **Python 3** and **NumPy** (`pip install numpy`) installed on your system. The `NPZDataLoader` uses a Python subprocess to read and decode the `.npz` files into raw bytes.
 
-2. Build the executable (choose one). Sources are now under `src/`; add `-I src` so headers resolve:
+---
 
+## 2. Dataset Setup
+
+The model requires the pre-processed `.npz` dataset containing the SDF matrices, scalar features, and target labels. 
+
+You can download the dataset directly from Kaggle:
+[SDF Symmetric Airfoil High Reynolds Number](https://www.kaggle.com/datasets/giulioenzodonninelli/sdf-symmetric-airfoil-high-reynolds-number)
+
+**Option A: Manual Download**
+1. Download the archive from the link above.
+2. Extract the contents.
+3. Ensure that `cnn_dataset_train.npz` and `cnn_dataset_test.npz` are placed in the `dataset/` directory at the **root** of the project repository (one level above this `CNN/` directory).
+
+**Option B: Using Kaggle CLI**
+If you have the Kaggle API installed and configured, you can download it directly into the project root:
+```bash
+# Run this from the root of the repository
+mkdir -p dataset
+kaggle datasets download -d giulioenzodonninelli/sdf-symmetric-airfoil-high-reynolds-number -p dataset --unzip
+```
+
+---
+
+## 3. Compilation
+
+1. Enter the `CNN` directory if you haven't already:
     ```bash
-    clang++ -std=c++20 src/core/*.cpp src/layers/*.cpp src/model/*.cpp src/data/*.cpp src/optimizers/*.cpp main.cpp -I src -o cnn_executable
+    cd CNN
     ```
 
-    ```bash
-    g++ -std=c++20 src/core/*.cpp src/layers/*.cpp src/model/*.cpp src/data/*.cpp src/optimizers/*.cpp main.cpp -I src -o cnn_executable
-    ```
-
-    If you have MPI installed and want parallel execution:
-
+2. Build the executable using `mpic++`. All source files are located under `src/` and we need to include the `src` directory for header resolution:
     ```bash
     mpic++ -std=c++20 src/core/*.cpp src/layers/*.cpp src/model/*.cpp src/data/*.cpp src/optimizers/*.cpp main.cpp -I src -o cnn_executable
     ```
+    *Note: If you do not wish to use MPI, you can swap `mpic++` for `g++` or `clang++`, but ensure your code does not rely on active MPI calls without proper `#ifdef` guards or wrappers.*
 
-3. Run (single process):
+---
 
-     ```bash
-     ./cnn_executable
-     ```
+## 4. Running the Model
 
-4. Run (MPI, multiple processes):
+Because `main.cpp` is hardcoded to look for the dataset in `dataset/cnn_dataset_train.npz` (relative to the current working directory), it is recommended to run the executable from the **root** of the project repository.
 
-     ```bash
-     mpirun -n 4 ./cnn_executable
-     ```
+1. Navigate back to the repository root:
+    ```bash
+    cd ..
+    ```
 
-### Command-line arguments
+2. Run the model using `mpirun` (e.g., using 4 processes):
+    ```bash
+    mpirun -n 4 ./CNN/cnn_executable
+    ```
+    You should see the MPI ranks initializing, distributing weights, and the training epochs starting.
 
-The MNIST loader in `main.cpp` accepts optional dataset paths:
+---
 
-```bash
-./cnn_executable [images_path] [labels_path]
-```
+## 5. Configuration Knobs
 
-Defaults are:
+If you want to tweak the training behavior, you can edit the following variables directly in `main.cpp` before recompiling:
 
-- `data/train-images-idx3-ubyte`
-- `data/train-labels-idx1-ubyte`
+- `const int epochs = 100;` - Total number of training epochs.
+- `const size_t local_batch = 64;` - Per-rank batch size. The global batch size will be `local_batch * world_size`.
+- `AdamOptimizer(1e-5f)` - Learning rate passed to the optimizer.
+- `CNNModel(optimizer, 0.25f)` - The lambda weight for the SIMM loss.
+- The **layer stack** can be adjusted in the model construction block (adding/removing `Conv2DLayer`, `DenseLayer`, etc.).
 
-## Configuration knobs
+---
 
-Edit these in `main.cpp` to change training behavior:
+## 6. File Guide
 
-- `const int epochs = 100;` number of epochs
-- `const size_t local_batch = 64;` per-rank batch size (global batch is `local_batch * world_size`)
-- `const float val_split = 0.1f;` fraction of MNIST used for validation
-- `AdamOptimizer(1e-3f)` learning rate
-- Layer stack in the model construction block
-
-## File guide
-
-Each file below lists the main contents and key methods.
+Below is a guide to the core framework architecture.
 
 ### Core data and interfaces
-
-- `Tensor.hpp` / `Tensor.cpp`
-    - `Tensor(shape)`, `get_shape()`, `get_data()`, `get_grad()`, `zero_grad()`, `size()`, `operator[]`, `calculate_size()`, `print_metadata()`
-    - Stores data and gradients with a simple contiguous layout.
-
-- `Layer.hpp`
-    - Abstract interface for layers.
-    - `forward()`, `backward()`, `update_weights()`, `get_weights_and_grads()`, `get_biases_and_grads()`, `get_layer_name()`.
-
-- `Optimizer.hpp`
-    - Abstract optimizer interface with `apply_gradients()`.
+- `Tensor.hpp` / `Tensor.cpp`: Stores data and gradients with a simple contiguous layout. (`forward()`, `backward()`, `zero_grad()`, etc.)
+- `Layer.hpp`: Abstract interface for all layers (`forward()`, `backward()`, `update_weights()`).
+- `Optimizer.hpp`: Abstract optimizer interface.
 
 ### Layers
+- `Conv2DLayer.hpp` / `Conv2DLayer.cpp`: 2D convolution with stride, padding, and Xavier initialization.
+- `DenseLayer.hpp` / `DenseLayer.cpp`: Fully connected layer.
+- `LeakyReLULayer.hpp` / `LeakyReLULayer.cpp`: Activation function.
+- `FlattenLayer.hpp` / `FlattenLayer.cpp`: Flattens spatial dimensions into a feature vector.
+- `ConcatenateLayer.hpp` / `ConcatenateLayer.cpp`: Concatenates two 2D tensors along the feature dimension (used to inject scalar variables like Re and AoA).
 
-- `Conv2DLayer.hpp` / `Conv2DLayer.cpp`
-    - 2D convolution with stride and padding, Xavier initialization.
-    - `forward()`, `backward()`, `update_weights()`, getters for weights and biases.
+### Optimization and Losses
+- `AdamOptimizer.hpp` / `AdamOptimizer.cpp`: Adam optimizer implementing bias-corrected moments.
+- `Loss.hpp` / `Loss.cpp`: Houses `simm_forward()`/`simm_backward()` for physics-informed regression loss, alongside standard cross-entropy functions.
 
-- `DenseLayer.hpp` / `DenseLayer.cpp`
-    - Fully connected layer with Xavier initialization.
-    - `forward()`, `backward()`, `update_weights()`, getters for weights and biases.
+### Data Loading
+- `NPZDataLoader.hpp` / `NPZDataLoader.cpp`: Loads `.npz` files (SDF matrices, scalars, targets) into memory, handling batching.
+- `MNISTDataLoader.hpp` / `MNISTDataLoader.cpp`: (Legacy/Test) Loads MNIST `idx` files.
 
-- `LeakyReLULayer.hpp` / `LeakyReLULayer.cpp`
-    - Leaky ReLU activation.
-    - `forward()`, `backward()`. No trainable parameters.
+### Model Orchestration
+- `CNNModel.hpp` / `CNNModel.cpp`: Manages the computational graph blocks (conv, dense, concatenation). Handles MPI gradient synchronization (`synchronize_gradients()`) and weight broadcasting.
 
-- `FlattenLayer.hpp` / `FlattenLayer.cpp`
-    - Flattens `[batch, channels, height, width]` to `[batch, features]`.
-    - `forward()`, `backward()`. No trainable parameters.
+### Entry Point
+- `main.cpp`: The primary training loop setup, data loader initialization, model instantiation, and MPI coordination.
 
-- `ConcatenateLayer.hpp` / `ConcatenateLayer.cpp`
-    - Concatenates two 2D tensors along the feature dimension.
-    - Expects the second input to have exactly 2 features (AoA, Re).
-    - `forward()`, `backward()`. No trainable parameters.
+---
 
-### Optimization and losses
-
-- `AdamOptimizer.hpp` / `AdamOptimizer.cpp`
-    - Adam optimizer with optional weight decay.
-    - `apply_gradients()` uses bias-corrected moments and zeroes grads after the update.
-
-- `Loss.hpp` / `Loss.cpp`
-    - `simm_forward()` / `simm_backward()` for physics-informed regression loss.
-    - `cross_entropy_forward()` / `cross_entropy_backward()` for classification.
-
-### Data loading
-
-- `MNISTDataLoader.hpp` / `MNISTDataLoader.cpp`
-    - Loads MNIST `idx` files into memory, supports shuffling and batching.
-    - `set_validation_split(val_fraction, shuffle)` creates train/validation indices.
-    - `reset(shuffle)`, `get_batch(batch_size)` over the full dataset.
-    - `reset_train()`, `get_train_batch()`, `reset_val()`, `get_val_batch()` for the split datasets.
-    - Returns images `[batch, 1, rows, cols]` and one-hot labels `[batch, 10]`.
-
-- `DataLoader.hpp` / `DataLoader.cpp`
-    - Generates synthetic SDF/scalar/target batches for regression experiments.
-    - Not used by the MNIST example in `main.cpp`.
-
-### Model orchestration
-
-- `CNNModel.hpp` / `CNNModel.cpp`
-    - Manages conv/dense blocks, optional concatenate layer, and optimizer.
-    - `forward()`, `backward()`, `update()`, `synchronize_gradients()` (MPI all-reduce average),
-        `broadcast_initial_weights()` (MPI broadcast), `train_step()`, `predict()`.
-    - `export_weights()` / `import_weights()` for binary checkpointing.
-
-### Entry point
-
-- `main.cpp`
-    - MNIST training loop (Conv2D -> LeakyReLU -> Flatten -> Dense -> LeakyReLU -> Dense).
-    - Uses `Loss::cross_entropy_*`, MPI gradient synchronization, and validation accuracy per epoch.
-    - Accepts optional dataset paths as command-line arguments.
-
-## UML diagram (current structure)
+## 7. UML Diagram (Current Structure)
 
 ```mermaid
 classDiagram
