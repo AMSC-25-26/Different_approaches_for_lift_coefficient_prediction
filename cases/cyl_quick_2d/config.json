@@ -10,8 +10,13 @@
     },
     "Fluid dynamics": {
         "Mesh and space discretization": {
+            "Mesh type": "File",
+            "Element type": "Hex",
             "Number of refinements": "1",
-            "Mesh type": "Channel with cylinder"
+            "File": {
+                "Filename": "/work/cases/cyl_2d_schafer_turek/mesh.msh",
+                "Scaling factor": "1"
+            }
         },
         "Non-linear solver": {
             "Linearized": "true"

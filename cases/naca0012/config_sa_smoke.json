@@ -54,7 +54,7 @@
         },
         "Stabilization and turbulence models": {
             "Stabilization method": "SUPG-PSPG",
-            "Turbulence model": "None"
+            "Turbulence model": "Spalart-Allmaras"
         },
         "Spalart-Allmaras": {
             "Freestream nu tilde": "3.0e-3",

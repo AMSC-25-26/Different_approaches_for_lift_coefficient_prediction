@@ -14,3 +14,4 @@ Agent/
 logs/
 venv_plot/
 andamento_coefficienti.png
+.claude/

@@ -19,6 +19,7 @@ rm -rf "${WORK_DIR}/${BUILD_SUBDIR}"
 
 singularity exec --cleanenv \
   --bind "${WORK_DIR}:/work" \
+  --bind /dev/shm:/dev/shm \
   "${SIF}" bash -c "
     source /u/sw/etc/profile
     module load gcc-glibc adol-c arborx arpack boost gsl hdf5 metis openblas p4est petsc scalapack tbb trilinos vtk

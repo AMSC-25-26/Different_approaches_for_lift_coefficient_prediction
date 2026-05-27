@@ -18,6 +18,7 @@ cp $CONFIG $RUN_DIR/config_used.json
 apptainer exec --cleanenv \
   --bind $PBS_O_WORKDIR:/work \
   --bind $PBS_O_WORKDIR:/workspace \
+  --bind /dev/shm:/dev/shm \
   $SIF bash -c "
     source /opt/lifex-env/configuration/enable_lifex.sh
     export LD_LIBRARY_PATH=/workspace/external/lifex-public/build_2d/lib:\$LD_LIBRARY_PATH
