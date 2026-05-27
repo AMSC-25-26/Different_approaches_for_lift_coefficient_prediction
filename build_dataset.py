@@ -3,8 +3,8 @@ import glob
 import numpy as np
 import pandas as pd
 
-dataset_dir = "/Users/giuliodonninelli/Documents/shared-folder/Ice_acceleration_model_on_airplane_wing/dataset"
-sdf_data_dir = "/Users/giuliodonninelli/Documents/shared-folder/Ice_acceleration_model_on_airplane_wing/SDF/data"
+dataset_dir = "dataset"
+sdf_data_dir = "SDF/data"
 
 summary_files = glob.glob(os.path.join(dataset_dir, "summary_*.txt"))
 
