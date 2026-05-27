@@ -25,7 +25,8 @@ namespace Loss {
  */
 float simm_forward(const std::shared_ptr<Tensor> &preds,
                    const std::shared_ptr<Tensor> &targets,
-                   const std::shared_ptr<Tensor> &alphas, float lambda_val);
+                   const std::shared_ptr<Tensor> &alphas, 
+                   float lambda_val);
 
 /**
  * @brief Computes the backward pass of the SIMM loss function with respect to the predictions.

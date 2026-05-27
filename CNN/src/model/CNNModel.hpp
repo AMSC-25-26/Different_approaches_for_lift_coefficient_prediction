@@ -31,7 +31,7 @@ class CNNModel {
      * @param optimizer The optimizer to use for training.
      * @param lambda_val The weight for the physics loss component.
      */
-    CNNModel(std::shared_ptr<Optimizer> optimizer, float lambda_val = 0.0f);
+    CNNModel(std::shared_ptr<Optimizer> optimizer, float lambda_val = 0.25f);
 
     /** 
      * @brief Adds a convolutional layer to the model.
