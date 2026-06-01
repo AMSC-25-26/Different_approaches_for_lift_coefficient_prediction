@@ -59,6 +59,12 @@ in two different ways:
   kaggle datasets download -d giulioenzodonninelli/sdf-symmetric-airfoil-high-reynolds-number -p dataset --unzip
   ```
 
+## Compilation
+To compile the code, navigate to the CNN directory and run:
+```bash
+mpic++ -I src main.cpp src/core/*.cpp src/data/*.cpp src/layers/*.cpp src/model/*.cpp src/optimizers/*.cpp -o cnn_executable -std=c++20 -O3
+```
+
 ## How to run
 1. Ensure your `.npz` dataset files are in the `dataset/` directory at the root of the project;
 2. Because the dataset path is evaluated relative to the execution context, navigate back to the repository root to execute the program:

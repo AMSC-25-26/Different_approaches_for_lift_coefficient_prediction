@@ -9,11 +9,10 @@
 
 #include "Layer.hpp"
 #include "optimizers/Optimizer.hpp"
-#include <memory> // TODO check if we need this include
+#include <memory>
 #include <vector>
-// TODO: check if we need these includes
-// #include <utility>
-// #include <string>
+#include <utility>
+#include <string>
 
 /** 
  * @class DenseLayer

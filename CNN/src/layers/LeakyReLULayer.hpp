@@ -9,7 +9,7 @@
 
 #include "Layer.hpp"
 #include "optimizers/Optimizer.hpp"
-#include <memory> // TODO check if we need this include
+#include <memory>
 #include <vector>
 
 /**
