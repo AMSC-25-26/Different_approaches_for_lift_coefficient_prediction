@@ -2,6 +2,25 @@
 
 This project generates Signed Distance Function (SDF) matrices from airfoil boundary data. The program reads airfoil coordinates from `.dat` files, reconstructs the airfoil boundary, and computes the SDF values on a grid. The output is saved as a matrix in a text file.
 
+## Repository Structure
+
+```text
+SDF/
+├── main.cpp                      # Main entry point for the Signed Distance Function execution
+├── README.md                     # SDF documentation
+├── sdfgen                        # Compiled executable (generated)
+├── SDFGenerator.cpp              
+├── SDFGenerator.hpp              # Logic for generating the SDF matrices from airfoil boundary coordinates
+├── visualization.ipynb           # Notebook used for plotting/visualizing generated SDF outputs
+└── data/                         # Geometry profiles and boundary data
+    ├── n0012_matrix.txt
+    ├── naca0006_matrix.txt
+    ├── naca0008_matrix.txt
+    ├── naca0010_matrix.txt
+    ├── naca0018_matrix.txt
+    └── rotate_profiles.py        # Python script to handle profile rotation or preprocessing
+```
+
 ## Prerequisites
 - C++ compiler supporting C++17;
 - MPI library for parallel processing.
