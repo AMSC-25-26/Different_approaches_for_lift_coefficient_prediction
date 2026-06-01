@@ -1,7 +1,7 @@
 /**
  * @file Conv2DLayer.hpp
- * @brief Implementation file for the Conv2DLayer class.
- * Implements the Conv2DLayer class, responsible for implementing 2D convolutional layers in the CNN model.
+ * @brief Header file for the Conv2DLayer class.
+ * Define the Conv2DLayer class, responsible for implementing 2D convolutional layers in the CNN model.
  */
 
 #ifndef CONV2DLAYER_HPP

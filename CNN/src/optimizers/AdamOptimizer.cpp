@@ -1,3 +1,9 @@
+/**
+ * @file AdamOptimizer.cpp
+ * @brief Implementation file for the AdamOptimizer class.
+ * Implements the Adam optimization algorithm for updating model weights during training.
+ */
+
 #include "AdamOptimizer.hpp"
 #include <cmath>
 #include <stdexcept>
