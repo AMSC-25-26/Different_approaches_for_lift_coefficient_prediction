@@ -2,8 +2,6 @@
 
 This document describes the complete step-by-step process of downloading/syncing the neural network repository, setting up the dataset, configuring the compilation environment, and submitting Slurm jobs for training once you are connected to the CINECA Leonardo Cluster.
 
----
-
 ## 1. Downloading & Syncing the Neural Network
 
 Once you are on the cluster, you need to get the repository code onto Leonardo. There are two primary methods to achieve this:
@@ -23,10 +21,8 @@ If you are developing locally and want to upload your latest `CNN/` directory mo
 ```bash
 rsync -avz ./CNN <username>@login.leonardo.cineca.it:~/
 ```
-> [!NOTE]
-> `rsync` is highly efficient as it only copies files that have changed. Replace `<username>` with your Leonardo cluster username.
 
----
+> `rsync` is highly efficient as it only copies files that have changed. Replace `<username>` with your Leonardo cluster username.
 
 ## 2. Dataset Setup
 
@@ -36,9 +32,7 @@ The C++ code calls Python to read `.npz` arrays. Since duplicating massive datas
 cd /leonardo/home/userexternal/<username>/CNN/Ice_acceleration_model_on_airplane_wing/CNN
 ln -s ../dataset ./dataset
 ```
-*(Replace `<username>` with your actual cluster username).*
-
----
+*Note. Replace `<username>` with your actual cluster username.*
 
 ## 3. Environment Setup & Compilation
 
@@ -55,8 +49,6 @@ module load intel-oneapi-mpi
 
 mpicxx -cxx=g++ -std=c++20 -O3 -static-libstdc++ *.cpp -o cnn_mpi_executable
 ```
-
----
 
 ## 4. Submitting & Monitoring Slurm Jobs
 
@@ -113,8 +105,6 @@ Manage and monitor your job submission with these commands on the cluster termin
   ```bash
   scancel <JOB_ID>
   ```
-
----
 
 ## 5. Budget & Storage Quota
 
