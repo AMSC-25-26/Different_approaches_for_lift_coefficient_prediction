@@ -17,8 +17,7 @@
 class Tensor {
 private:
   std::vector<size_t> _shape;
-  // Using single-precision floats in order to save memory since this is
-  // sufficient for Neural Networks.
+  // Using single-precision floats in order to save memory since this is sufficient for Neural Networks.
   std::vector<float> _data;
   std::vector<float> _grad;
   size_t _total_size; // Product of dimensions in _shape.
@@ -32,8 +31,7 @@ public:
 
   /**
    * @brief Get the shape of the tensor.
-   * @return A constant reference to the vector representing the shape of the
-   * tensor.
+   * @return A constant reference to the vector representing the shape of the tensor.
    */
   std::vector<size_t> get_shape() const { return _shape; }
 

@@ -23,7 +23,7 @@
 
 namespace {
 /**
- * @brief Calculates the output dimension of a convolution or pooling operation.
+ * @brief Calculates the output dimension of a convolution operation.
  * @param in_dim The input dimension (height or width).
  * @param kernel The kernel size.
  * @param stride The stride of the operation.

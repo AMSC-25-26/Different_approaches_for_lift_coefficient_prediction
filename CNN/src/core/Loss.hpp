@@ -11,7 +11,7 @@
 #include <memory>
 
 /**
- * @brief Namesèace for loss functions used in training the CNN model.
+ * @brief Namespace for loss functions used in training the CNN model.
  */
 namespace Loss {
 
