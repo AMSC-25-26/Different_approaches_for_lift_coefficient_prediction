@@ -19,6 +19,8 @@ std::shared_ptr<Tensor> LeakyReLULayer::forward(const std::vector<std::shared_pt
         throw std::invalid_argument("LeakyReLULayer expects exactly one input tensor.");
     }
 
+    // FIXME(review): add a null-input guard (e.g. !inputs[0]) before dereference.
+
     // Cache the input tensor for use in the backward pass.
     _input_cache = inputs[0];
     const std::vector<size_t> &input_shape = _input_cache->get_shape();

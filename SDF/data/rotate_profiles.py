@@ -6,6 +6,9 @@ baseline_files = ["naca0006.dat", "naca0008.dat", "naca0010.dat", "n0012.dat", "
 data_dir = "/Users/giuliodonninelli/Documents/shared-folder/Ice_acceleration_model_on_airplane_wing/SDF/data"
 dataset_dir = "/Users/giuliodonninelli/Documents/shared-folder/Ice_acceleration_model_on_airplane_wing/dataset"
 
+# FIXME(review): Replace hardcoded absolute paths with repository-relative paths
+# (e.g. data_dir="SDF/data", dataset_dir="dataset") to make this script portable.
+
 # Collect unique angles
 angles = set()
 for summary_file in glob.glob(os.path.join(dataset_dir, "summary_*.txt")):

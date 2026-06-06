@@ -161,6 +161,8 @@ int main(int argc, char** argv) {
         const size_t global_batch = local_batch * static_cast<size_t>(world_size); // total samples processed per step across all processes.
         
         // Calculate the number of training and validation steps per epoch.
+        // FIXME(error): Integer division drops tail samples when num_samples is not
+        // divisible by global_batch. Consider ceil division + partial-batch handling.
         const size_t train_steps_per_epoch = train_loader.num_samples() / global_batch;
         const size_t val_steps_per_epoch = val_loader.num_samples() / global_batch;
 
@@ -220,6 +222,10 @@ int main(int argc, char** argv) {
                 float* scalar_ptr = scalar_batch->get_data();
                 float* alpha_ptr = alphas->get_data();
 
+                // FIXME(question): In dataset assembly, X_scalars is [reynolds, angle].
+                // Angle appears to be feature index 1, not 0.
+                // Also ensure unit consistency (radians vs degree)
+                // before SIMM loss uses 2*pi*alpha.
                 // Assuming the angle of attack is the feature at index 0.
                 for (size_t n = 0; n < local_batch; ++n) {
                     alpha_ptr[n] = scalar_ptr[n * 2 + 0]; 

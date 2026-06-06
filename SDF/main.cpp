@@ -148,6 +148,8 @@ int main(int argc, char** argv) {
             std::cerr << "Error: No .dat files found in '" << data_dir << "'." << std::endl;
         }
         MPI_Finalize();
+        // FIXME(review): this is an error path but returns success.
+        // Suggested change: return non-zero (e.g. return 1).
         return 0;
     }
 

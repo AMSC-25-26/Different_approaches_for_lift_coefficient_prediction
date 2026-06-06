@@ -12,6 +12,8 @@
 namespace {
 constexpr float kMaskLimitRad = 0.174533f; // approx. 10 degrees in radians
 constexpr float kTwoPi = std::numbers::pi_v<float> * 2.0f;
+// FIXME(comment): SIMM assumes alpha is in radians and not standardized.
+// Ensure caller provides Angle of Attack in radians before using kTwoPi * alpha.
 } // namespace
 
 namespace Loss {
@@ -53,6 +55,8 @@ float simm_forward(const std::shared_ptr<Tensor> &preds,
     data_term += data_diff * data_diff;
 
     // Physics term: MSE between prediction and 2*pi*alpha, masked by the condition on alpha
+    // FIXME(question): If alpha is stored in degrees upstream,
+    // this mask and the physics target become inconsistent.
     const float mask = (std::abs(alpha) <= kMaskLimitRad) ? 1.0f : 0.0f;
     const float physics_diff = pred - (kTwoPi * alpha);
     physics_term += mask * physics_diff * physics_diff;

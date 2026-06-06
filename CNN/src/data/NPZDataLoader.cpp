@@ -50,6 +50,9 @@ NPZDataLoader::NPZDataLoader(const std::string& npz_path) {
     }
 
     // Normalize _x_scalars (column 0 and 1 separately)
+    // FIXME(review): If physics loss expects angle of attack in radians, 
+    // ensure that the angle feature is standardized in radians before training.
+    // The data file gives the angle in degrees.
     if (!_x_scalars.empty()) {
         double sum0 = 0.0, sum1 = 0.0;
 
@@ -107,6 +110,8 @@ NPZDataLoader::NPZDataLoader(const std::string& npz_path) {
 
 void NPZDataLoader::load_array(const std::string& npz_path, const std::string& key, std::vector<float>& out_data) {
     // Construct a command to run a Python script that loads the specified array from the NPZ file and writes it to stdout as bytes.
+    // NOTE: This approach is fine but fragile.
+    // For robustness, consider using a C++ NPZ loading library instead of relying on an external Python command.
     std::string cmd = "python3 -c \"import sys, numpy as np; "
                       "d=np.load('" + npz_path + "'); "
                       "sys.stdout.buffer.write(d['" + key + "'].astype(np.float32).tobytes())\"";
